@@ -1,0 +1,44 @@
+[package]
+name = "nurgle"
+version = "0.1.0"
+edition = "2021"
+description = "MPT Nurgle attack vulnerability analysis"
+license = "MIT"
+
+[dependencies]
+# CLI
+structopt = "0.3"
+
+# Shared
+serde = { version = "1.0", features = ["derive"] }
+postcard = "1.0"
+
+# HOT related
+persistent-hot = { path = "../asb-authdb/persistent-hot" }
+
+# LVMT related
+lvmt-db = { path = "../asb-authdb/lvmt-db" }
+
+# Random number generation
+rand = "0.8"
+
+# MPT related
+asb-authdb = { workspace = true }
+kvdb = { workspace = true }
+ethereum-types = { workspace = true }
+hash-db = { workspace = true }
+kvdb-memorydb = { workspace = true }
+parity-journaldb = { workspace = true }
+patricia-trie-ethereum = { workspace = true }
+primitive-types = { workspace = true }
+trie-db = { workspace = true }
+rlp = "0.4"
+elastic-array = "0.10"
+
+# RocksDB backend (for large experiments to avoid OOM)
+cfx-kvdb-rocksdb = { path = "../asb-backend/cfx-kvdb-rocksdb" }
+tempdir = "0.3"
+
+[[bin]]
+name = "nurgle"
+path = "src/bin/nurgle.rs"

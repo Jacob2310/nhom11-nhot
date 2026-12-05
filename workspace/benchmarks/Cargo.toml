@@ -1,0 +1,83 @@
+[package]
+name = "asb-main"
+version = "0.1.0"
+authors = ["Chenxing Li <ChenxingLi@users.noreply.github.com>"]
+edition = "2018"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "asb_bench_lib"
+path = "src/lib.rs"
+
+[dependencies]
+
+asb-options = { workspace = true }
+asb-backend = { workspace = true }
+asb-authdb = { workspace = true }
+asb-profile = { workspace = true }
+asb-tasks = { workspace = true }
+
+authdb = { workspace = true }
+kvdb = { workspace = true }
+
+fs_extra = "1.2.0"
+rayon = { workspace = true, optional = true }
+
+# Shared library dependencies (also used by benches)
+rand = "0.8"
+rand_chacha = "0.3"
+postcard = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+kvdb-memorydb = { workspace = true }
+persistent-hot = { workspace = true }
+lvmt-db = { workspace = true }
+ethereum-types = { workspace = true }
+parity-journaldb = { workspace = true }
+patricia-trie-ethereum = { workspace = true }
+hash-db = { workspace = true }
+trie-db = { workspace = true }
+
+[dev-dependencies]
+criterion = "0.4"
+bincode = "1.3"
+cfx-kvdb-rocksdb = { path = "../asb-backend/cfx-kvdb-rocksdb" }
+tempdir = "0.3.7"
+
+[[bench]]
+name = "proof_benchmark"
+harness = false
+
+[[bench]]
+name = "rocksdb_write_benchmark"
+harness = false
+
+[[bench]]
+name = "commit_profiling"
+harness = false
+
+[[bench]]
+name = "batch_flush_spike_test"
+harness = false
+
+[[bench]]
+name = "async_flush_visibility_test"
+harness = false
+
+[[bench]]
+name = "proof_advanced_benchmark"
+harness = false
+
+[features]
+parallel-commit = ["asb-authdb/parallel-commit", "rayon"]
+unbounded-cache = ["asb-authdb/unbounded-cache"]
+node-stats = ["asb-authdb/node-stats"]  # Enable node statistics (for optimization analysis)
+async-flush = ["asb-authdb/async-flush"]  # Enable async flush support
+
+[[bin]]
+name = "lvmt_trace_setup"
+path = "src/bin/lvmt_trace_setup.rs"
+
+[[bin]]
+name = "lvmt_deepest_bench"
+path = "src/bin/lvmt_deepest_bench.rs"

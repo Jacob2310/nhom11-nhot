@@ -1,0 +1,53 @@
+[package]
+name = "asb-authdb"
+version = "0.1.0"
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+asb-options = { workspace = true }
+asb-backend = { workspace = true }
+asb-profile = { workspace = true }
+authdb = { workspace = true }
+cfx-kvdb-rocksdb = { path = "../asb-backend/cfx-kvdb-rocksdb" }
+parity-journaldb = { workspace = true }
+kvdb = { workspace = true }
+lvmt-db = { workspace = true }
+patricia-trie-ethereum = { workspace = true }
+primitive-types = { workspace = true }
+hash-db = { workspace = true }
+trie-db = { workspace = true }
+parity-scale-codec = { workspace = true }
+cfx-primitives = { workspace = true }
+rainblock-trie = { workspace = true }
+persistent-hot = { workspace = true }
+ethereum-types = { workspace = true }
+keccak-hasher = { workspace = true }
+rlp = "0.4.6"
+serde = { version = "1.0", features = ["derive"] }
+
+[dev-dependencies]
+
+[[bin]]
+name = "mpt-nurgle-analysis"
+path = "src/bin/mpt_nurgle_analysis.rs"
+
+[dependencies.kvdb-memorydb]
+workspace = true
+
+[dependencies.rand]
+version = "0.8"
+
+[dependencies.elastic-array]
+version = "0.10"
+
+[features]
+light-hash = ["parity-journaldb/light-hash", "rainblock-trie/light-hash"]
+lmpts = ["asb-backend/lmpts-backend"]
+thread-safe = ["rainblock-trie/thread-safe"]
+parallel-commit = ["persistent-hot/parallel-commit"]
+unbounded-cache = ["persistent-hot/unbounded-cache"]
+node-stats = ["persistent-hot/node-stats"]  # Enable node statistics (for optimization analysis)
+async-flush = ["persistent-hot/async-flush", "asb-options/async-flush"]  # Enable async flush support
+immediate = ["persistent-hot/immediate"]  # Enable immediate mode (not recommended, for testing only)

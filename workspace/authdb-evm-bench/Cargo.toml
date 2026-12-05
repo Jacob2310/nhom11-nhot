@@ -1,0 +1,67 @@
+[package]
+name = "authdb-evm-bench"
+version = "0.1.0"
+edition = "2021"
+description = "revm EVM execution benchmark over AuthDB backends (HOT vs MPT)"
+license = "MIT"
+
+[dependencies]
+# ASB workspace path deps
+authdb         = { workspace = true }
+asb-authdb     = { workspace = true, features = ["parallel-commit", "async-flush"] }
+asb-options    = { workspace = true, features = ["async-flush"] }
+asb-backend    = { workspace = true }
+persistent-hot = { workspace = true, features = ["parallel-commit", "async-flush"] }
+kvdb           = { workspace = true }
+kvdb-memorydb  = { workspace = true }
+
+# revm stack — Task 0 spike locked the exact-equal pins below. Sibling
+# crates are version-coupled: revm 3.1.1's source references fields that
+# later minors (1.3.0+) turned into methods, so all four must move together.
+revm             = "=3.1.1"
+revm-interpreter = "=1.1.1"
+revm-primitives  = "=1.1.1"
+revm-precompile  = "=2.0.2"
+
+# Codec / hashing
+blake3 = "=1.4.1"         # aligned with persistent-hot
+bincode = "1.3"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1"
+hex = "0.4"
+thiserror = "1"
+
+# CLI / logging
+structopt = "0.3"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
+# SIGINT graceful shutdown. Pin the 3.2.x line — 3.2.5 uses nix 0.26, which
+# compiles on nightly-2023-01-20 (rustc 1.68.0-nightly). Newer ctrlc (3.4+)
+# pulls nix >= 0.30 which requires rustc 1.69+.
+ctrlc = "=3.2.5"
+
+# Aux-only deps — feature-gated so the main bench binary doesn't pull async.
+# rustls-tls-native-roots avoids native-tls, whose 0.2.14+ requires rustc 1.80
+# (incompatible with nightly-2023-01-20). Reason recorded in
+# .planning/agents/implementer-1/findings.md.
+reqwest = { version = "0.11", default-features = false, features = ["blocking", "json", "rustls-tls-native-roots"], optional = true }
+tokio = { version = "0.2", optional = true }
+
+[dev-dependencies]
+tempdir = "0.3"
+
+[features]
+default = []
+aux = ["reqwest", "tokio"]
+
+[[bin]]
+name = "bench"
+path = "src/bin/bench.rs"
+
+[[bin]]
+name = "block-meta-aux"
+path = "src/bin/block-meta-aux.rs"
+required-features = ["aux"]
+
+[lib]
+path = "src/lib.rs"

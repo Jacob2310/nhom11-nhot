@@ -1,0 +1,9 @@
+# Enable AVX2 SIMD instructions by default
+# Compile-time dispatch for SIMD search
+[target.'cfg(target_arch = "x86_64")']
+rustflags = ["-C", "target-feature=+avx2,+bmi2"]
+
+# C++ compilation flags - Fix compatibility issues between GCC 13 and older RocksDB/Titan
+[env]
+CXXFLAGS = "-include cstdint -Wno-error=array-bounds"
+CFLAGS = "-Wno-error=array-bounds"
