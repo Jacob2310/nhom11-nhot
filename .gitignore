@@ -1,0 +1,23 @@
+# Build
+target/
+**/target/
+
+# Artifact tải về và checkpoint lớn
+vendor/
+*.tar.gz
+checkpoints/
+*.rocksdb/
+
+# Kết quả thô (chỉ commit JSONL)
+results/raw/*
+!results/raw/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
