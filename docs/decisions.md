@@ -21,6 +21,15 @@ Keccak-256 của chuỗi rỗng phải là
 `c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470`
 (Keccak gốc của Ethereum, khác SHA3-256 chuẩn NIST).
 
+## Lưu ý về mã gốc (đã kiểm tra khi nhập artifact, 05/12/2026)
+
+- `asb-main` có cờ `--hash-algo {blake3,keccak}` nhưng **mặc định là `blake3`**. Mọi lệnh đo phải ghi rõ
+  `--hash-algo keccak`.
+- Workspace có `rust-toolchain` = `nightly-2023-01-20`, khớp với `rust-toolchain.toml` ở gốc repo.
+- `workspace/.cargo/config.toml` bật `+avx2,+bmi2` và sửa cờ C++ cho RocksDB: CPU phải hỗ trợ AVX2/BMI2.
+- Không đưa vào repo các file mà `.gitignore` của artifact bỏ qua: `.agent/` (luật cho trợ lý AI của tác giả) và
+  `asb-authdb/persistent-hot/docs/plans/` (ghi chú nội bộ). Chúng không cần để build.
+
 ## Còn phải chốt
 
 - Lịch dùng máy của Duy; Kiệt và Linh chạy bằng cách ngồi trực tiếp hay SSH.
