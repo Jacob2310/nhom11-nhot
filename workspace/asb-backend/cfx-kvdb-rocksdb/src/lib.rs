@@ -587,6 +587,21 @@ impl Database {
         result
     }
 
+    /// Flush overlay and RocksDB memtables to SST files for clean checkpoints and WA stats.
+    pub fn flush_memtables(&self) -> io::Result<()> {
+        self.flush()?;
+        match *self.db.read() {
+            Some(ref cfs) => {
+                for c in 0..cfs.column_names.len() {
+                    cfs.db.flush_cf(cfs.get_cf(c), true).map_err(other_io_err)?;
+                }
+                let _ = cfs.db.flush_wal(true);
+                Ok(())
+            }
+            None => Err(other_io_err("Database is closed")),
+        }
+    }
+
     /// Commit transaction to database.
     pub fn write(&self, tr: DBTransaction) -> io::Result<()> {
         match *self.db.read() {

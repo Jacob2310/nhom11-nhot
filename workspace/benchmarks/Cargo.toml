@@ -17,6 +17,7 @@ asb-backend = { workspace = true }
 asb-authdb = { workspace = true }
 asb-profile = { workspace = true }
 asb-tasks = { workspace = true }
+cfx-kvdb-rocksdb = { path = "../asb-backend/cfx-kvdb-rocksdb" }
 
 authdb = { workspace = true }
 kvdb = { workspace = true }
@@ -81,3 +82,7 @@ path = "src/bin/lvmt_trace_setup.rs"
 [[bin]]
 name = "lvmt_deepest_bench"
 path = "src/bin/lvmt_deepest_bench.rs"
+
+[[bin]]
+name = "nhot-eval"
+path = "src/bin/nhot_eval.rs"

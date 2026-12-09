@@ -367,10 +367,29 @@ impl<H: Hasher> HOTTree<H> {
                 (tid, node_id, node, bytes)
             };
 
+        let track_cost = self
+            .cost_metrics
+            .enabled
+            .load(std::sync::atomic::Ordering::Relaxed);
+        if track_cost {
+            crate::hash::reset_keccak_perms();
+            crate::hash::set_keccak_perm_counting(true);
+        }
+
         let results: Vec<(u64, NodeId, PersistentHOTNode, Vec<u8>)> =
             maybe_parallel_map_cap!(layer_nodes, parallel_threshold, process_node);
 
+        if track_cost {
+            crate::hash::set_keccak_perm_counting(false);
+            let perms = crate::hash::take_keccak_perms();
+            self.cost_metrics.add_keccak_perms(perms);
+        }
+
         for (tid, node_id, node, bytes) in results {
+            if track_cost {
+                self.cost_metrics
+                    .record_mhot_dirty_node(node.height, node.len());
+            }
             #[cfg(feature = "node-stats")]
             {
                 let is_lol = Self::is_lol_candidate(&node);

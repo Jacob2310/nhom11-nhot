@@ -72,7 +72,9 @@ pub use self::traits::AsKeyedHashDB;
 /// Export keyed hash trait
 pub use self::traits::KeyedHashDB;
 
-pub use self::hasher::DBHasher;
+pub use self::hasher::{
+    reset_mpt_metrics, set_mpt_metrics_enabled, snapshot_mpt_metrics, CountingKeccakHasher, DBHasher,
+};
 /// Journal database operating strategy.
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum Algorithm {

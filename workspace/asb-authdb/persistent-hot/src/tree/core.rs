@@ -445,6 +445,9 @@ pub struct HOTTree<H: Hasher = Blake3Hasher> {
     #[cfg(feature = "node-stats")]
     pub stats: crate::stats::NodeStats,
 
+    // ===== Cost-model counters (C5, K3.1-K3.3) =====
+    pub cost_metrics: crate::cost_counters::CommitCostMetrics,
+
     // ===== Async Flush Support =====
     /// Flush interval: flush once every N epochs
     ///
@@ -565,6 +568,7 @@ impl<H: Hasher> HOTTree<H> {
             // Node statistics
             #[cfg(feature = "node-stats")]
             stats: crate::stats::NodeStats::new(),
+            cost_metrics: crate::cost_counters::CommitCostMetrics::new(),
             // Async Flush support
             #[cfg(feature = "async-flush")]
             flush_interval: 0, // Default: flush on every commit

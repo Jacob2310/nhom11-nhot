@@ -81,6 +81,9 @@ pub fn run_tasks(
 
     let frequency = if opts.report_dir.is_none() { -1 } else { 250 };
     let mut profiler = Profiler::new(frequency);
+    if opts.workload.is_some() {
+        db.set_cost_tracking(true);
+    }
     reporter.start();
 
     for (epoch, events) in tasks.tasks().enumerate() {
@@ -93,6 +96,10 @@ pub fn run_tasks(
 
         if (epoch + 1) % opts.profile_epoch == 0 {
             profiler.tick();
+        }
+
+        if opts.workload.is_some() {
+            db.reset_cost_counters();
         }
 
         let mut read_count = 0;
@@ -118,6 +125,26 @@ pub fn run_tasks(
         let commit_start = Instant::now();
         db.commit(epoch);
         let commit_elapsed = commit_start.elapsed();
+
+        if opts.workload.is_some() {
+            if let Some((bytes, perms, dirty, l1, l2, l3)) = db.take_cost_counters() {
+                let w = write_count.max(1) as f64;
+                println!(
+                    "[Unit {:>3}] writes={} commit_ms={:.3} bytes={} ({:.2} B/w) perms={} ({:.2}/w) dirty={} (L1={},L2={},L3={})",
+                    epoch + 1,
+                    write_count,
+                    commit_elapsed.as_secs_f64() * 1000.0,
+                    bytes,
+                    bytes as f64 / w,
+                    perms,
+                    perms as f64 / w,
+                    dirty,
+                    l1,
+                    l2,
+                    l3
+                );
+            }
+        }
 
         reporter.notify_epoch(epoch, read_count, write_count, commit_elapsed, &*db, opts);
     }

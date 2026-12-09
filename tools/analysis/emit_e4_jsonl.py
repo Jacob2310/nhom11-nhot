@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Validate E4 invariants (K4.3, K4.6, K4.7, K4.10, C7) and emit E4 JSONL + bootstrap CIs (K5.2)."""
+
+import argparse
+import json
+import statistics
+import subprocess
+import sys
+from pathlib import Path
+from typing import Dict, List
+
+import numpy as np
+
+
+def git_short_commit(repo_dir: Path) -> str:
+    return (
+        subprocess.check_output(["git", "-C", str(repo_dir), "rev-parse", "--short", "HEAD"])
+        .decode("utf-8")
+        .strip()
+    )
+
+
+def iqr_ratio(vals: List[float]) -> float:
+    arr = np.array(vals, dtype=float)
+    med = float(np.median(arr))
+    q75, q25 = np.percentile(arr, [75, 25])
+    return float((q75 - q25) / med) if med != 0 else 0.0
+
+
+def bootstrap_ci_half_rel(vals: List[float], n_boot: int = 10_000, seed: int = 2026) -> float:
+    rng = np.random.default_rng(seed)
+    arr = np.array(vals, dtype=float)
+    n = len(arr)
+    idx = rng.integers(0, n, size=(n_boot, n))
+    boot_meds = np.median(arr[idx], axis=1)
+    lo, hi = np.percentile(boot_meds, [2.5, 97.5])
+    med = float(np.median(arr))
+    return float((hi - lo) / (2.0 * med)) if med != 0 else 0.0
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--rounds-jsonl", default="results/raw/E4/e4_rounds_summary.jsonl")
+    parser.add_argument("--setup-json", default="results/raw/E4/setup_and_dirty.json")
+    parser.add_argument("--e1-json", default="results/raw/E1/e1_hot_k32_10m.json")
+    parser.add_argument("--linearity-json", default=None)
+    parser.add_argument("--output", default="results/E4/E4.jsonl")
+    parser.add_argument("--machine", default="ryzen7-h260-wsl2")
+    parser.add_argument("--commit", default=None)
+    args = parser.parse_args()
+
+    repo_dir = Path(__file__).resolve().parents[2]
+    commit = args.commit or git_short_commit(repo_dir)
+
+    e1 = json.loads(Path(args.e1_json).read_text(encoding="utf-8"))
+    setup = json.loads(Path(args.setup_json).read_text(encoding="utf-8"))
+
+    errors = []
+    setup_full = float(setup["setupFull"])
+    if not (0.8 <= setup_full <= 1.0):
+        errors.append(f"K4.3 FAIL: setupFull={setup_full} not in [0.8, 1.0]")
+
+    d1, d2, d3 = int(setup["dirtyLOne"]), int(setup["dirtyLTwo"]), int(setup["dirtyLThree"])
+    n3 = int(e1["n_by_height"][2]) if len(e1["n_by_height"]) >= 3 else 0
+    if d1 != 7741 or d2 != 7741 or d3 > n3:
+        errors.append(f"K4.6 FAIL: dirty=({d1},{d2},{d3}) expected (7741, 7741, <= {n3})")
+
+    pi_full = float(e1["piFull_strict"])
+    if not (0.05 <= pi_full <= 0.5):
+        errors.append(f"K4.7 FAIL: piFull={pi_full:.6f} not in [0.05, 0.5]")
+
+    rows = [json.loads(line) for line in Path(args.rounds_jsonl).read_text(encoding="utf-8").splitlines() if line.strip()]
+    grouped: Dict[tuple, List[dict]] = {}
+    for r in rows:
+        grouped.setdefault((r["scheme"], r["workload"]), []).append(r)
+
+    key_map = {
+        ("mpt", "uniform"): ("bPUni", "hPUni", "cPUni", "waPUni"),
+        ("mpt", "attack"): ("bPAdv", "hPAdv", "cPAdv", "waPAdv"),
+        ("mhot", "uniform"): ("bMUni", "hMUni", "cMUni", "waMUni"),
+        ("mhot", "attack"): ("bMAdv", "hMAdv", "cMAdv", "waMAdv"),
+        ("mpt", "trace"): ("bPTrace", "hPTrace", "cPTrace", "waPTrace"),
+        ("mhot", "trace"): ("bMTrace", "hMTrace", "cMTrace", "waMTrace"),
+    }
+
+    records = []
+    iqr_max = 0.0
+    for (scheme, wk), grp in sorted(grouped.items()):
+        grp.sort(key=lambda x: x["round"])
+        kb, kh, kc, kwa = key_map[(scheme, wk)]
+        for field, kname in [("bytes_per_write", kb), ("perms_per_write", kh), ("commit_ms", kc), ("wa", kwa)]:
+            vals = [float(x[field]) for x in grp]
+            med = statistics.median(vals)
+            iqr_r = iqr_ratio(vals)
+            iqr_max = max(iqr_max, iqr_r)
+            if iqr_r > 0.05:
+                errors.append(f"K4.10 FAIL: {kname} IQR/median = {iqr_r:.4f} > 0.05")
+            if kname == "bMAdv" and med > 10_171:
+                errors.append(f"K4.10 FAIL: bMAdv median={med:.2f} > 10,171 (Theorem 1 bound)")
+            if kname == "hMAdv" and med > 71:
+                errors.append(f"K4.10 FAIL: hMAdv median={med:.2f} > 71 (Theorem 1 bound)")
+
+            for x in grp:
+                records.append(
+                    {
+                        "key": kname,
+                        "value": round(float(x[field]), 4),
+                        "commit": commit,
+                        "machine": args.machine,
+                        "run": int(x["round"]),
+                        "exp": "E4",
+                        "note": f"k=32, 10M keys, {scheme} {wk}",
+                    }
+                )
+                # C7 alias mapping for MHOT attack -> ablation baseline & k=32 sensitivity
+                if kname in ("bMAdv", "hMAdv", "cMAdv"):
+                    aliases = {
+                        "bMAdv": ["abBaseB", "skMThirtytwo"],
+                        "hMAdv": ["abBaseP"],
+                        "cMAdv": ["abBaseC"],
+                    }[kname]
+                    for ak in aliases:
+                        records.append(
+                            {
+                                "key": ak,
+                                "value": round(float(x[field]), 4),
+                                "commit": commit,
+                                "machine": args.machine,
+                                "run": int(x["round"]),
+                                "exp": "E4",
+                                "note": f"C7 alias of {kname}",
+                            }
+                        )
+
+    # Single-value E4 structural/stat keys
+    for kname, val in [
+        ("setupFull", round(setup_full, 6)),
+        ("dirtyLOne", d1),
+        ("dirtyLTwo", d2),
+        ("dirtyLThree", d3),
+        ("piFull", round(pi_full, 6)),
+        ("iqrMax", round(iqr_max, 6)),
+    ]:
+        records.append(
+            {
+                "key": kname,
+                "value": val,
+                "commit": commit,
+                "machine": args.machine,
+                "run": 1,
+                "exp": "E4",
+                "note": "E4 structure/stat invariant",
+            }
+        )
+
+    # K5.2 Bootstrap 95% CI (10,000 resamples, seed=2026)
+    for scheme, prefix in [("mpt", "ciP"), ("mhot", "ciM")]:
+        for field, suffix in [("bytes_per_write", "B"), ("commit_ms", "C"), ("perms_per_write", "P"), ("wa", "W")]:
+            ci_vals = []
+            for (s, wk), grp in grouped.items():
+                if s == scheme:
+                    vals = [float(x[field]) for x in sorted(grp, key=lambda r: r["round"])]
+                    ci_vals.append(bootstrap_ci_half_rel(vals, n_boot=10_000, seed=2026))
+            if ci_vals:
+                records.append(
+                    {
+                        "key": f"{prefix}{suffix}",
+                        "value": round(max(ci_vals), 6),
+                        "commit": commit,
+                        "machine": args.machine,
+                        "run": 1,
+                        "exp": "E4",
+                        "note": "95% bootstrap CI half-width/median (10000 resamples, seed=2026)",
+                    }
+                )
+
+    if args.linearity_json and Path(args.linearity_json).exists():
+        lin = json.loads(Path(args.linearity_json).read_text(encoding="utf-8"))
+        records.append(
+            {
+                "key": "linDev",
+                "value": round(float(lin["linDev"]), 6),
+                "commit": commit,
+                "machine": args.machine,
+                "run": 1,
+                "exp": "E4",
+                "note": "Max relative deviation from linear across 0.5x/1x/2x writes",
+            }
+        )
+
+    if errors:
+        for e in errors:
+            print(e, file=sys.stderr)
+        sys.exit(2)
+
+    out_path = Path(args.output)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text("\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")
+    print(f"E4 invariants PASS. Wrote {len(records)} records -> {out_path}")
+
+
+if __name__ == "__main__":
+    main()
