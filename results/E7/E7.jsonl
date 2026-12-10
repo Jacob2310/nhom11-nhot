@@ -1,0 +1,14 @@
+{"key": "slBTwo", "value": 2477.915, "commit": "8b25f88", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E7", "note": "Chain limit L=2"}
+{"key": "slRTwo", "value": 100.437, "commit": "8b25f88", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E7", "note": "Cold read p99 L=2"}
+{"key": "slBFour", "value": 1681.261, "commit": "8b25f88", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E7", "note": "Chain limit L=4"}
+{"key": "slRFour", "value": 134.921, "commit": "8b25f88", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E7", "note": "Cold read p99 L=4"}
+{"key": "slREight", "value": 179.815, "commit": "8b25f88", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E7", "note": "Cold read p99 L=8"}
+{"key": "slBSixteen", "value": 939.156, "commit": "8b25f88", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E7", "note": "Chain limit L=16"}
+{"key": "slRSixteen", "value": 419.931, "commit": "8b25f88", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E7", "note": "Cold read p99 L=16"}
+{"key": "slBThirtytwo", "value": 955.552, "commit": "8b25f88", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E7", "note": "Chain limit L=32"}
+{"key": "slRThirtytwo", "value": 578.397, "commit": "8b25f88", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E7", "note": "Cold read p99 L=32"}
+{"key": "proofB", "value": 2266.0, "commit": "8b25f88", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E7", "note": "Single-key HOTProof bincode bytes"}
+{"key": "verifyUs", "value": 16.826, "commit": "8b25f88", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E7", "note": "Single-key proof verification median us"}
+{"key": "maxChainSeen", "value": 7, "commit": "8b25f88", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E7", "note": "Max non-storm D3 delta chain observed"}
+{"key": "memOver", "value": 0.559481, "commit": "8b25f88", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E7", "note": "CachedCmr bytes / PersistentHOTNode bytes"}
+{"key": "readRatio", "value": 1.1245, "commit": "8b25f88", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E7", "note": "N-HOT / MHOT cold point-read ratio"}

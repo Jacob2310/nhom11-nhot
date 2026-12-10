@@ -1,0 +1,3 @@
+scheme,cAdv_ms,cTrace_ms,g_atk,traceWrites,surch_key,surch_gas,benign_up_key,benignGasUp_ratio
+MHOT,113.3085,19.3035,7750.0,1859.22,surchM,37741.28,benignGasUp,1.169489
+N-HOT,86.7930,15.0285,7750.0,1859.22,surchN,37008.01,benignGasUpN,1.146767

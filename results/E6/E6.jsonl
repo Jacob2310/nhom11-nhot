@@ -1,0 +1,2 @@
+{"key": "traceBlocks", "value": 10000, "commit": "8b25f88", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E6", "note": "Ethereum mainnet blocks 13500000..13509999 (0 missing)"}
+{"key": "traceWrites", "value": 1859.22, "commit": "8b25f88", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E6", "note": "Mean distinct Keccak(addr)[..16]||Keccak(slot)[..16] keys per 60M-gas unit across 2171 units"}
