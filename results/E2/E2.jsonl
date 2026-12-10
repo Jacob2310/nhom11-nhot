@@ -1,1 +1,1 @@
-{"key": "csMax", "value": 3, "commit": "8b25f88", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E2", "note": "Uniform+mixed inserts, max spread 5.39 pp"}
+{"key": "csMax", "value": 3, "commit": "ed2d3cf", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E2", "note": "Uniform+mixed inserts, max spread 3.69 pp"}

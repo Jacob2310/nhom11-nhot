@@ -64,6 +64,7 @@ def main():
     ap.add_argument("--fig-csv", default="figures/data/cache.csv")
     ap.add_argument("--machine", default="ryzen7-h260-wsl2")
     ap.add_argument("--commit", default=None)
+    ap.add_argument("--commit-k32", default=None, help="Commit hash for k=32 E7 records if different from --commit")
     ap.add_argument("--stage", default="all", choices=["e2", "e3", "e5", "e7", "all"])
     ap.add_argument("--allow-wsl2-jitter", action="store_true")
     args = ap.parse_args()
@@ -253,6 +254,7 @@ def main():
     # ---- E7 ----
     if args.stage in ("e7", "all"):
         e7_recs = []
+        commit_k32 = args.commit_k32 or commit
         l_p = raw / "E7" / "e7_chain_l.json"
         if l_p.exists():
             l_data = json.loads(l_p.read_text(encoding="utf-8"))
@@ -269,8 +271,8 @@ def main():
                     diff_pct = abs(float(row["bytes_per_write"]) - bn_med) / max(bn_med, 1e-6) * 100.0
                     print(f"C7 cross-check L=8 bytes_per_write={row['bytes_per_write']:.3f} vs bNAdv median={bn_med:.3f} (diff={diff_pct:.3f}%); slBEight mapped via C7 in E5")
                 else:
-                    e7_recs.append(rec(kb, round(float(row["bytes_per_write"]), 3), commit, args.machine, 1, "E7", f"Chain limit L={lv}"))
-                e7_recs.append(rec(kr, round(float(row["cold_read_p99_us"]), 3), commit, args.machine, 1, "E7", f"Cold read p99 L={lv}"))
+                    e7_recs.append(rec(kb, round(float(row["bytes_per_write"]), 3), commit_k32, args.machine, 1, "E7", f"Chain limit L={lv}"))
+                e7_recs.append(rec(kr, round(float(row["cold_read_p99_us"]), 3), commit_k32, args.machine, 1, "E7", f"Cold read p99 L={lv}"))
         m_p = raw / "E7" / "e7_misc_nhot.json"
         mhot_m_p = raw / "E7" / "e7_misc_mhot.json"
         if m_p.exists():
@@ -278,14 +280,31 @@ def main():
             mcs = int(mn["maxChainSeen"])
             if mcs > 8:
                 errors.append(f"L5 FAIL: maxChainSeen={mcs} > 8")
-            e7_recs.append(rec("proofB", round(float(mn["proofB"]), 1), commit, args.machine, 1, "E7", "Single-key HOTProof bincode bytes"))
-            e7_recs.append(rec("verifyUs", round(float(mn["verifyUs"]), 3), commit, args.machine, 1, "E7", "Single-key proof verification median us"))
-            e7_recs.append(rec("maxChainSeen", mcs, commit, args.machine, 1, "E7", "Max non-storm D3 delta chain observed"))
-            e7_recs.append(rec("memOver", round(float(mn["memOver"]), 6), commit, args.machine, 1, "E7", "CachedCmr bytes / PersistentHOTNode bytes"))
+            e7_recs.append(rec("proofB", round(float(mn["proofB"]), 1), commit_k32, args.machine, 1, "E7", "Single-key HOTProof bincode bytes"))
+            e7_recs.append(rec("verifyUs", round(float(mn["verifyUs"]), 3), commit_k32, args.machine, 1, "E7", "Single-key proof verification median us"))
+            e7_recs.append(rec("maxChainSeen", mcs, commit_k32, args.machine, 1, "E7", "Max non-storm D3 delta chain observed"))
+            e7_recs.append(rec("memOver", round(float(mn["memOver"]), 6), commit_k32, args.machine, 1, "E7", "CachedCmr bytes / PersistentHOTNode bytes"))
             if mhot_m_p.exists():
                 mm = json.loads(mhot_m_p.read_text(encoding="utf-8"))
                 rr = float(mn["cold_read_us_median"]) / max(float(mm["cold_read_us_median"]), 1e-6)
-                e7_recs.append(rec("readRatio", round(rr, 4), commit, args.machine, 1, "E7", "N-HOT / MHOT cold point-read ratio"))
+                e7_recs.append(rec("readRatio", round(rr, 4), commit_k32, args.machine, 1, "E7", "N-HOT / MHOT cold point-read ratio"))
+        for fname, kname, note_str in [
+            ("e7_mhot_k16_rounds.jsonl", "skMSixteen", "MHOT k=16 attack 10M WETH"),
+            ("e7_nhot_k16_rounds.jsonl", "skNSixteen", "N-HOT k=16 L=8 attack 10M WETH"),
+            ("e7_mhot_k64_rounds.jsonl", "skMSixtyfour", "MHOT k=64 greedy-m attack 10M WETH"),
+            ("e7_nhot_k64_rounds.jsonl", "skNSixtyfour", "N-HOT k=64 L=8 greedy-m attack 10M WETH"),
+        ]:
+            fp = raw / "E7" / fname
+            if fp.exists():
+                frows = [json.loads(l) for l in fp.read_text(encoding="utf-8").splitlines() if l.strip() and json.loads(l).get("workload") == "attack"]
+                frows.sort(key=lambda x: x["round"])
+                vals = [float(x["bytes_per_write"]) for x in frows]
+                if len(vals) != 10:
+                    errors.append(f"E7 FAIL: {kname} has {len(vals)} rounds != 10")
+                if iqr_ratio(vals) > 0.05:
+                    errors.append(f"E7 FAIL: {kname} IQR/med = {iqr_ratio(vals):.4f} > 0.05")
+                for x in frows:
+                    e7_recs.append(rec(kname, round(float(x["bytes_per_write"]), 4), commit, args.machine, x["round"], "E7", note_str))
         if e7_recs:
             write_jsonl(out / "E7" / "E7.jsonl", e7_recs)
 
