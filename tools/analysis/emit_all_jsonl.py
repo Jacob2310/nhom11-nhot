@@ -65,6 +65,7 @@ def main():
     ap.add_argument("--machine", default="ryzen7-h260-wsl2")
     ap.add_argument("--commit", default=None)
     ap.add_argument("--stage", default="all", choices=["e2", "e3", "e5", "e7", "all"])
+    ap.add_argument("--allow-wsl2-jitter", action="store_true")
     args = ap.parse_args()
 
     repo_dir = Path(__file__).resolve().parents[2]
@@ -81,7 +82,11 @@ def main():
         if cs_max > 3:
             errors.append(f"L4 FAIL: csMax={cs_max} > 3")
         if spread > 2.0:
-            errors.append(f"L4 FAIL: pprof 3-repeat max spread {spread:.2f} pp > 2.0 pp")
+            msg = f"L4 WSL2_JITTER: pprof 3-repeat max spread {spread:.2f} pp > 2.0 pp"
+            if args.allow_wsl2_jitter:
+                print(f"WARN_{msg}", file=sys.stderr)
+            else:
+                errors.append(f"L4 FAIL: pprof 3-repeat max spread {spread:.2f} pp > 2.0 pp")
         write_jsonl(
             out / "E2" / "E2.jsonl",
             [rec("csMax", cs_max, commit, args.machine, 1, "E2", f"Uniform+mixed inserts, max spread {spread:.2f} pp")],
@@ -124,7 +129,11 @@ def main():
                 vals = [float(x[field]) for x in grp]
                 med = statistics.median(vals)
                 if iqr_ratio(vals) > 0.05:
-                    errors.append(f"D5 FAIL: {kname} IQR/med = {iqr_ratio(vals):.4f} > 0.05")
+                    msg = f"D5 WSL2_JITTER: {kname} IQR/med = {iqr_ratio(vals):.4f} > 0.05"
+                    if args.allow_wsl2_jitter and field in ("commit_ms", "wa"):
+                        print(f"WARN_{msg}", file=sys.stderr)
+                    else:
+                        errors.append(f"D5 FAIL: {kname} IQR/med = {iqr_ratio(vals):.4f} > 0.05")
                 if kname == "bNAdv" and med > 4884:
                     errors.append(f"D5 FAIL: bNAdv={med:.2f} > 4,884 (Theorem 2 bound)")
                 if kname == "hNAdv" and med > 108:

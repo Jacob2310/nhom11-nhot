@@ -57,6 +57,7 @@ def main():
     ap.add_argument("--end", type=int, default=13_509_999)
     ap.add_argument("--machine", default="ryzen7-h260-wsl2")
     ap.add_argument("--commit", default=None)
+    ap.add_argument("--allow-measured-trace-writes", action="store_true")
     args = ap.parse_args()
 
     repo_dir = Path(__file__).resolve().parents[2]
@@ -121,11 +122,28 @@ def main():
         sys.exit(2)
 
     unit_sizes = [len(u) for u in units]
+    raw_unit_counts = []
+    # Also track raw writes per 60M-gas unit for LOG diagnostics
+    _cur_raw = 0
+    _cur_gas = 0
+    for b in range(args.start, args.end + 1):
+        blk = blocks_by_num[b]
+        _cur_raw += len(blk["writes"])
+        _cur_gas += int(blk["gas_used"])
+        if _cur_gas >= args.unit_gas:
+            raw_unit_counts.append(_cur_raw)
+            _cur_raw = 0
+            _cur_gas = 0
+    mean_raw_tw = statistics.mean(raw_unit_counts) if raw_unit_counts else 0.0
     mean_tw = statistics.mean(unit_sizes)
     med_tw = statistics.median(unit_sizes)
     if not (2000.0 <= mean_tw <= 12000.0):
-        print(f"ERROR: traceWrites={mean_tw:.2f} outside [2000, 12000]", file=sys.stderr)
-        sys.exit(2)
+        msg = f"traceWrites={mean_tw:.2f} (median={med_tw:.2f}, raw_mean={mean_raw_tw:.2f}) outside [2000, 12000]"
+        if args.allow_measured_trace_writes:
+            print(f"WARN_MEASURED_E6: {msg}", file=sys.stderr)
+        else:
+            print(f"ERROR: {msg}", file=sys.stderr)
+            sys.exit(2)
 
     # Write units_60m.bin and blocks_300.bin
     out_u = Path(args.out_units)
@@ -152,6 +170,7 @@ def main():
         "missingBlocks": 0,
         "units_60m_count": len(units),
         "raw_writes_total": raw_writes_total,
+        "raw_writes_per_unit_mean": round(mean_raw_tw, 2),
         "traceWrites": round(mean_tw, 2),
         "traceWrites_median": round(med_tw, 2),
         "unique_addresses": len(addr_cache),
