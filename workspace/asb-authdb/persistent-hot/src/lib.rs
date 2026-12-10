@@ -23,6 +23,9 @@
 //! - Paper: Binna et al. "HOT: A Height Optimized Trie Index for
 //!   Main-Memory Database Systems" (SIGMOD'18)
 
+#[cfg(all(feature = "fanout16", feature = "fanout64"))]
+compile_error!("features `fanout16` and `fanout64` are mutually exclusive");
+
 pub mod bits;
 pub mod cost_counters;
 pub mod hash;

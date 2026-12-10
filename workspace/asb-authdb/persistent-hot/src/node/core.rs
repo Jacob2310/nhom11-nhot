@@ -2,7 +2,10 @@
 
 use bincode::Options;
 
-use super::types::{bincode_config, NodeId, NodeRef};
+use super::types::{
+    bincode_config, low_bits_entry_mask, EntryMask, NodeId, NodeRef, PartialKey, FULL_ENTRY_MASK,
+    MAX_FANOUT,
+};
 use super::utils::{extract_bit, find_first_differing_bit};
 use crate::hash::Hasher;
 
@@ -49,7 +52,7 @@ pub struct PersistentHOTNode {
     /// Corresponds to C++'s `mUsedEntriesMask`.
     /// - `count_ones()` = number of valid entries
     /// - Directly used as valid_mask for SIMD search
-    pub used_entries_mask: u32,
+    pub used_entries_mask: EntryMask,
 
     /// Extraction masks for PEXT to extract dense partial key
     ///
@@ -60,13 +63,13 @@ pub struct PersistentHOTNode {
     /// - masks[3]: bits 192-255
     pub extraction_masks: [u64; 4],
 
-    /// Sparse partial keys (fixed 32 slots, SIMD friendly)
+    /// Sparse partial keys (fixed `MAX_FANOUT` slots, SIMD friendly)
     ///
     /// Valid slots are identified by `used_entries_mask`.
     /// Valid entries are sorted in ascending order (dense packing at indices 0..len()).
-    pub sparse_partial_keys: [u32; 32],
+    pub sparse_partial_keys: [PartialKey; MAX_FANOUT],
 
-    /// Children (fixed 32 slots, inline storage)
+    /// Children (fixed `MAX_FANOUT` slots, inline storage)
     ///
     /// `children[i]` corresponds to `sparse_partial_keys[i]` (direct indexing).
     /// Valid slots are identified by `used_entries_mask`.
@@ -77,7 +80,7 @@ pub struct PersistentHOTNode {
     ///
     /// During serialization, all children must be `Real`, otherwise panic.
     /// Invalid slots contain `NodeRef::default()` placeholder values.
-    pub children: [NodeRef; 32],
+    pub children: [NodeRef; MAX_FANOUT],
 
     /// Leaf count of each child subtree (for Range Proof)
     ///
@@ -86,7 +89,7 @@ pub struct PersistentHOTNode {
     ///
     /// u32 max supports ~4.2 billion leaves, sufficient for any practical scenario.
     /// Valid slots are identified by `used_entries_mask`.
-    pub child_leaf_count: [u32; 32],
+    pub child_leaf_count: [u32; MAX_FANOUT],
 }
 
 impl PersistentHOTNode {
@@ -109,13 +112,13 @@ impl PersistentHOTNode {
     /// Whether the node is full
     #[inline]
     pub fn is_full(&self) -> bool {
-        self.used_entries_mask == u32::MAX
+        self.used_entries_mask == FULL_ENTRY_MASK
     }
 
     /// Get child (direct indexing)
     #[inline]
     pub fn get_child(&self, index: usize) -> &NodeRef {
-        debug_assert!((self.used_entries_mask & (1u32 << index)) != 0);
+        debug_assert!((self.used_entries_mask & (1 as EntryMask) << index) != 0);
         &self.children[index]
     }
 
@@ -135,23 +138,19 @@ impl PersistentHOTNode {
     ///
     /// If the node is full (len >= 32)
     #[inline]
-    pub fn push_entry(&mut self, sparse_key: u32, child: NodeRef) {
+    pub fn push_entry(&mut self, sparse_key: PartialKey, child: NodeRef) {
         let idx = self.len();
-        debug_assert!(idx < 32, "Cannot push to full node");
+        debug_assert!(idx < MAX_FANOUT, "Cannot push to full node");
         self.sparse_partial_keys[idx] = sparse_key;
         self.children[idx] = child;
-        self.used_entries_mask |= 1 << idx;
+        self.used_entries_mask |= (1 as EntryMask) << idx;
     }
 
     /// Insert entry at specified position (move subsequent elements, maintain dense packing)
-    ///
-    /// # Panics
-    ///
-    /// If the node is full (len >= 32) or pos > len
     #[inline]
-    pub fn insert_entry(&mut self, pos: usize, sparse_key: u32, child: NodeRef) {
+    pub fn insert_entry(&mut self, pos: usize, sparse_key: PartialKey, child: NodeRef) {
         let len = self.len();
-        debug_assert!(len < 32, "Cannot insert to full node");
+        debug_assert!(len < MAX_FANOUT, "Cannot insert to full node");
         debug_assert!(pos <= len, "Insert position out of bounds");
 
         // Move [pos, len) to [pos+1, len+1)
@@ -162,7 +161,6 @@ impl PersistentHOTNode {
         self.sparse_partial_keys[pos] = sparse_key;
         self.children[pos] = child;
 
-        // Dense packing: mask becomes (1 << (len + 1)) - 1
         self.set_len(len + 1);
     }
 
@@ -171,14 +169,8 @@ impl PersistentHOTNode {
     /// Assumes entries are already placed in [0, len) slots according to dense packing.
     #[inline]
     pub fn set_len(&mut self, len: usize) {
-        debug_assert!(len <= 32);
-        self.used_entries_mask = if len == 0 {
-            0
-        } else if len >= 32 {
-            u32::MAX
-        } else {
-            (1u32 << len) - 1
-        };
+        debug_assert!(len <= MAX_FANOUT);
+        self.used_entries_mask = low_bits_entry_mask(len);
     }
 
     // ========================================================================
@@ -192,9 +184,9 @@ impl PersistentHOTNode {
             first_disc_bit: u16::MAX, // No discriminative bits
             used_entries_mask: 0,
             extraction_masks: [0; 4],
-            sparse_partial_keys: [0; 32],
-            children: [NodeRef::default(); 32],
-            child_leaf_count: [0; 32],
+            sparse_partial_keys: [0; MAX_FANOUT],
+            children: [NodeRef::default(); MAX_FANOUT],
+            child_leaf_count: [0; MAX_FANOUT],
         }
     }
 
@@ -203,16 +195,16 @@ impl PersistentHOTNode {
     /// Requires passing in the NodeId of an already stored leaf (must be NodeId::Leaf)
     pub fn single_leaf(leaf_id: NodeId) -> Self {
         debug_assert!(leaf_id.is_leaf(), "single_leaf requires NodeId::Leaf");
-        let mut children = [NodeRef::default(); 32];
+        let mut children = [NodeRef::default(); MAX_FANOUT];
         children[0] = NodeRef::Real(leaf_id);
-        let mut child_leaf_count = [0u32; 32];
+        let mut child_leaf_count = [0u32; MAX_FANOUT];
         child_leaf_count[0] = 1; // height=1, each child is a leaf
         Self {
             height: 1, // max(leaf.height=0) + 1 = 1
             first_disc_bit: u16::MAX, // No discriminative bits
             used_entries_mask: 1, // Only entry 0 is valid
             extraction_masks: [0; 4],
-            sparse_partial_keys: [0; 32], // sparse key = 0
+            sparse_partial_keys: [0; MAX_FANOUT], // sparse key = 0
             children,
             child_leaf_count,
         }
@@ -222,16 +214,16 @@ impl PersistentHOTNode {
     ///
     /// For deferred hashing mode: leaf reference can be Temp (in pending_leaves) or Real.
     pub fn single_leaf_ref(leaf_ref: NodeRef) -> Self {
-        let mut children = [NodeRef::default(); 32];
+        let mut children = [NodeRef::default(); MAX_FANOUT];
         children[0] = leaf_ref;
-        let mut child_leaf_count = [0u32; 32];
+        let mut child_leaf_count = [0u32; MAX_FANOUT];
         child_leaf_count[0] = 1; // height=1, each child is a leaf
         Self {
             height: 1, // max(leaf.height=0) + 1 = 1
             first_disc_bit: u16::MAX, // No discriminative bits
             used_entries_mask: 1, // Only entry 0 is valid
             extraction_masks: [0; 4],
-            sparse_partial_keys: [0; 32], // sparse key = 0
+            sparse_partial_keys: [0; MAX_FANOUT], // sparse key = 0
             children,
             child_leaf_count,
         }
@@ -260,15 +252,15 @@ impl PersistentHOTNode {
             (leaf_id2, leaf_id1)
         };
 
-        let mut sparse_partial_keys = [0u32; 32];
+        let mut sparse_partial_keys = [0 as PartialKey; MAX_FANOUT];
         sparse_partial_keys[0] = 0; // bit = 0
         sparse_partial_keys[1] = 1; // bit = 1
 
-        let mut children = [NodeRef::default(); 32];
+        let mut children = [NodeRef::default(); MAX_FANOUT];
         children[0] = NodeRef::Real(id_first);
         children[1] = NodeRef::Real(id_second);
 
-        let mut child_leaf_count = [0u32; 32];
+        let mut child_leaf_count = [0u32; MAX_FANOUT];
         child_leaf_count[0] = 1; // height=1, each child is a leaf
         child_leaf_count[1] = 1;
 
@@ -303,15 +295,15 @@ impl PersistentHOTNode {
             (leaf_ref2, leaf_ref1)
         };
 
-        let mut sparse_partial_keys = [0u32; 32];
+        let mut sparse_partial_keys = [0 as PartialKey; MAX_FANOUT];
         sparse_partial_keys[0] = 0; // bit = 0
         sparse_partial_keys[1] = 1; // bit = 1
 
-        let mut children = [NodeRef::default(); 32];
+        let mut children = [NodeRef::default(); MAX_FANOUT];
         children[0] = ref_first;
         children[1] = ref_second;
 
-        let mut child_leaf_count = [0u32; 32];
+        let mut child_leaf_count = [0u32; MAX_FANOUT];
         child_leaf_count[0] = 1; // height=1, each child is a leaf
         child_leaf_count[1] = 1;
 
@@ -430,8 +422,9 @@ impl PersistentHOTNode {
         let children_merkle_root = self.compute_children_merkle_root::<H>();
         let len = self.len();
 
-        // Stack buffer: max 320 bytes (32 + 32×4 + 32 + 32×4 = 64 + 256)
-        let mut buf = [0u8; 320];
+        const BUF_CAP: usize =
+            32 + MAX_FANOUT * std::mem::size_of::<PartialKey>() + 32 + MAX_FANOUT * 4;
+        let mut buf = [0u8; BUF_CAP];
 
         // extraction_masks: [u64; 4] -> 32 bytes
         unsafe {
@@ -442,8 +435,8 @@ impl PersistentHOTNode {
             );
         }
 
-        // sparse_partial_keys[0..len]: len × 4 bytes
-        let spk_len = len * 4;
+        // sparse_partial_keys[0..len]: len × size_of::<PartialKey>() bytes
+        let spk_len = len * std::mem::size_of::<PartialKey>();
         unsafe {
             std::ptr::copy_nonoverlapping(
                 self.sparse_partial_keys.as_ptr() as *const u8,
@@ -527,10 +520,10 @@ impl PersistentHOTNode {
             return Self::ZERO_HASH;
         }
 
-        debug_assert!(len <= 32, "HOT node fanout exceeds 32");
+        debug_assert!(len <= MAX_FANOUT, "HOT node fanout exceeds MAX_FANOUT");
 
         // Collect leaf hashes (fixed-size stack buffer)
-        let mut leaves = [[0u8; 32]; 32];
+        let mut leaves = [[0u8; 32]; MAX_FANOUT];
         for i in 0..len {
             match &self.children[i] {
                 NodeRef::Real(node_id) => leaves[i] = *node_id.content_hash(),
@@ -542,9 +535,6 @@ impl PersistentHOTNode {
     }
 
     /// Build Merkle root from hash array (static method)
-    ///
-    /// Optimization: uses two alternating stack buffers to avoid heap allocation
-    /// Constraint: maximum 32 leaves (k=32), 5-level tree
     pub fn build_merkle_root<H: Hasher>(leaves: &[[u8; 32]]) -> [u8; 32] {
         if leaves.is_empty() {
             return Self::ZERO_HASH;
@@ -553,15 +543,13 @@ impl PersistentHOTNode {
             return leaves[0];
         }
 
-        debug_assert!(leaves.len() <= 32, "HOT node fanout exceeds 32");
+        debug_assert!(leaves.len() <= MAX_FANOUT, "HOT node fanout exceeds MAX_FANOUT");
 
-        // Pad to 2^depth (max 32)
         let padded_len = leaves.len().next_power_of_two();
         let _depth = padded_len.trailing_zeros() as usize;
 
-        // Alternating stack buffers (max 32 elements)
-        let mut buf_a = [[0u8; 32]; 32];
-        let mut buf_b = [[0u8; 32]; 32];
+        let mut buf_a = [[0u8; 32]; MAX_FANOUT];
+        let mut buf_b = [[0u8; 32]; MAX_FANOUT];
         buf_a[..leaves.len()].copy_from_slice(leaves);
         for i in leaves.len()..padded_len {
             buf_a[i] = Self::ZERO_HASH;
@@ -608,10 +596,10 @@ impl PersistentHOTNode {
             return vec![];
         }
 
-        debug_assert!(len <= 32, "HOT node fanout exceeds 32");
+        debug_assert!(len <= MAX_FANOUT, "HOT node fanout exceeds MAX_FANOUT");
 
         // Collect leaf hashes (fixed-size stack buffer)
-        let mut leaves = [[0u8; 32]; 32];
+        let mut leaves = [[0u8; 32]; MAX_FANOUT];
         for i in 0..len {
             match &self.children[i] {
                 NodeRef::Real(node_id) => leaves[i] = *node_id.content_hash(),
@@ -624,17 +612,17 @@ impl PersistentHOTNode {
 
     /// Get Merkle proof siblings from hash array (static method)
     pub fn get_proof_siblings<H: Hasher>(leaves: &[[u8; 32]], index: usize) -> Vec<[u8; 32]> {
-        if leaves.len() <= 1 {
+        if leaves.is_empty() || leaves.len() <= 1 {
             return vec![];
         }
 
-        debug_assert!(leaves.len() <= 32, "HOT node fanout exceeds 32");
+        debug_assert!(leaves.len() <= MAX_FANOUT, "HOT node fanout exceeds MAX_FANOUT");
 
         let padded_len = leaves.len().next_power_of_two();
         let depth = padded_len.trailing_zeros() as usize;
 
-        let mut buf_a = [[0u8; 32]; 32];
-        let mut buf_b = [[0u8; 32]; 32];
+        let mut buf_a = [[0u8; 32]; MAX_FANOUT];
+        let mut buf_b = [[0u8; 32]; MAX_FANOUT];
         buf_a[..leaves.len()].copy_from_slice(leaves);
         for i in leaves.len()..padded_len {
             buf_a[i] = Self::ZERO_HASH;
@@ -776,12 +764,15 @@ mod serialization_tests {
     #[test]
     fn test_serialization_sizes() {
         println!("\n=== Serialization Size Baseline ===");
-        for len in [1usize, 2, 4, 8, 16, 24, 32] {
+        for len in [1usize, 2, 4, 8, 16, 24, 32, 64]
+            .into_iter()
+            .filter(|&l| l <= MAX_FANOUT)
+        {
             let mut node = PersistentHOTNode::empty(1);
             node.extraction_masks = [0x0102030405060708u64, 0, 0, 0];
             for i in 0..len {
                 let fake_id = NodeId::leaf(0, &[i as u8; 32]);
-                node.push_entry(i as u32, NodeRef::Real(fake_id));
+                node.push_entry(i as PartialKey, NodeRef::Real(fake_id));
             }
             let bytes = bincode_config().serialize(&node).unwrap();
             println!("len={:2}: {} bytes", len, bytes.len());
@@ -844,7 +835,7 @@ mod merkle_tree_tests {
         let mut node = PersistentHOTNode::empty(1);
         let hashes: [[u8; 32]; 3] = [[0x11; 32], [0x22; 32], [0x33; 32]];
         for (i, h) in hashes.iter().enumerate() {
-            node.push_entry(i as u32, NodeRef::Real(NodeId::leaf(1, h)));
+            node.push_entry(i as PartialKey, NodeRef::Real(NodeId::leaf(1, h)));
         }
 
         let root = node.compute_children_merkle_root::<Blake3Hasher>();
@@ -877,7 +868,7 @@ mod merkle_tree_tests {
         let mut node = PersistentHOTNode::empty(1);
         let hashes: [[u8; 32]; 4] = [[0x00; 32], [0x11; 32], [0x22; 32], [0x33; 32]];
         for (i, h) in hashes.iter().enumerate() {
-            node.push_entry(i as u32, NodeRef::Real(NodeId::leaf(1, h)));
+            node.push_entry(i as PartialKey, NodeRef::Real(NodeId::leaf(1, h)));
         }
 
         let root = node.compute_children_merkle_root::<Blake3Hasher>();
@@ -896,15 +887,18 @@ mod merkle_tree_tests {
 
     #[test]
     fn test_merkle_proof_various_sizes() {
-        // Test trees of different sizes
-        for len in [2, 3, 5, 7, 8, 15, 16, 31, 32] {
+        // Test trees of different sizes up to MAX_FANOUT
+        for len in [2, 3, 5, 7, 8, 15, 16, 31, 32, 63, 64]
+            .into_iter()
+            .filter(|&l| l <= MAX_FANOUT)
+        {
             let mut node = PersistentHOTNode::empty(1);
             let mut hashes = Vec::with_capacity(len);
             for i in 0..len {
                 let mut h = [0u8; 32];
                 h[0] = i as u8;
                 hashes.push(h);
-                node.push_entry(i as u32, NodeRef::Real(NodeId::leaf(1, &h)));
+                node.push_entry(i as PartialKey, NodeRef::Real(NodeId::leaf(1, &h)));
             }
 
             let root = node.compute_children_merkle_root::<Blake3Hasher>();
@@ -933,7 +927,7 @@ mod merkle_tree_tests {
         }).collect();
 
         for (i, h) in hashes.iter().enumerate() {
-            node.push_entry(i as u32, NodeRef::Real(NodeId::leaf(1, h)));
+            node.push_entry(i as PartialKey, NodeRef::Real(NodeId::leaf(1, h)));
         }
 
         let root = node.compute_children_merkle_root::<Blake3Hasher>();
@@ -962,7 +956,7 @@ mod merkle_tree_tests {
         }).collect();
 
         for (i, h) in hashes.iter().enumerate() {
-            node.push_entry(i as u32, NodeRef::Real(NodeId::leaf(1, h)));
+            node.push_entry(i as PartialKey, NodeRef::Real(NodeId::leaf(1, h)));
         }
 
         let root = node.compute_children_merkle_root::<Blake3Hasher>();
@@ -993,7 +987,7 @@ mod merkle_tree_tests {
         }).collect();
 
         for (i, h) in hashes.iter().enumerate() {
-            node.push_entry(i as u32, NodeRef::Real(NodeId::leaf(1, h)));
+            node.push_entry(i as PartialKey, NodeRef::Real(NodeId::leaf(1, h)));
         }
 
         let root = node.compute_children_merkle_root::<Blake3Hasher>();
@@ -1014,7 +1008,10 @@ mod merkle_tree_tests {
 
     #[test]
     fn test_multi_proof_various_sizes() {
-        for len in [3, 5, 7, 8, 15, 16, 31, 32] {
+        for len in [3, 5, 7, 8, 15, 16, 31, 32, 63, 64]
+            .into_iter()
+            .filter(|&l| l <= MAX_FANOUT)
+        {
             let mut node = PersistentHOTNode::empty(1);
             let hashes: Vec<[u8; 32]> = (0..len).map(|i| {
                 let mut h = [0u8; 32];
@@ -1023,7 +1020,7 @@ mod merkle_tree_tests {
             }).collect();
 
             for (i, h) in hashes.iter().enumerate() {
-                node.push_entry(i as u32, NodeRef::Real(NodeId::leaf(1, h)));
+                node.push_entry(i as PartialKey, NodeRef::Real(NodeId::leaf(1, h)));
             }
 
             let root = node.compute_children_merkle_root::<Blake3Hasher>();

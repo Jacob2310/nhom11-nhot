@@ -76,7 +76,7 @@ impl<H: Hasher> HOTTree<H> {
                     let version = node_id.version();
 
                     // Collect all sparse partial keys
-                    let sparse_partial_keys: Vec<u32> =
+                    let sparse_partial_keys: Vec<crate::node::PartialKey> =
                         node.sparse_partial_keys[..node.len()].to_vec();
 
                     // Generate intra-node Merkle proof siblings

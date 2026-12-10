@@ -20,7 +20,7 @@ use parity_journaldb::{
 use patricia_trie_ethereum::RlpNodeCodec;
 use persistent_hot::hash::{Hasher, Keccak256Hasher};
 use persistent_hot::node::{
-    extract_bit, find_first_differing_bit, NodeId, NodeRef, PersistentHOTNode,
+    extract_bit, find_first_differing_bit, NodeId, NodeRef, PersistentHOTNode, MAX_FANOUT,
 };
 use persistent_hot::tree::{CommitCachePolicy, HOTTree, HashingMode};
 #[cfg(feature = "parallel-commit")]
@@ -30,7 +30,6 @@ use trie_db::{NodeCodec, TrieMut};
 #[path = "../nhot_suites.rs"]
 mod nhot_suites;
 
-const MAX_FANOUT: usize = 32;
 const UNIT_GAS_DEFAULT: u64 = 60_000_000;
 const ATTACK_GAS_PER_WRITE: u64 = 7_750;
 const ATTACK_WRITES_DEFAULT: usize = (UNIT_GAS_DEFAULT / ATTACK_GAS_PER_WRITE) as usize; // 7741
@@ -732,7 +731,7 @@ fn run_e1_walk(args: &[String]) {
 
         let batch = 250_000u64;
         let mut cursor = 10_000_000u64;
-        while accepted.len() < mine_slots && cursor < 200_000_000 {
+        while accepted.len() < mine_slots && cursor < 500_000_000 {
             #[cfg(feature = "parallel-commit")]
             let cands: Vec<CandidateMatch> = (cursor..cursor + batch)
                 .into_par_iter()
@@ -878,6 +877,9 @@ fn leaf_parent_len(tree: &HOTTree<Keccak256Hasher>, key: &[u8; 32]) -> Option<us
 
 fn run_prepare_attack(args: &[String]) {
     let mut ckpt_root = PathBuf::from("/home/unean/kiet_nhot_work/checkpoints");
+    let mut hot_dir_override: Option<PathBuf> = None;
+    let mut hot_atk_override: Option<PathBuf> = None;
+    let mut hot_only: bool = false;
     let mut attack_bin = PathBuf::from("/home/unean/kiet_nhot_work/checkpoints/attack_7741_k32_10m.bin");
     let mut out_json = PathBuf::from("../results/raw/E4/setup_and_dirty.json");
     let mut cache_mb: usize = 2048;
@@ -888,6 +890,18 @@ fn run_prepare_attack(args: &[String]) {
             "--ckpt-root" => {
                 ckpt_root = PathBuf::from(&args[i + 1]);
                 i += 2;
+            }
+            "--hot-dir" => {
+                hot_dir_override = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--hot-atk-dir" => {
+                hot_atk_override = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--hot-only" => {
+                hot_only = true;
+                i += 1;
             }
             "--attack-bin" => {
                 attack_bin = PathBuf::from(&args[i + 1]);
@@ -911,8 +925,8 @@ fn run_prepare_attack(args: &[String]) {
     let atk_keys = load_attack_slots(&attack_bin);
 
     // 1) HOT setup checkpoint
-    let hot_10m_dir = ckpt_root.join("hot_k32_10m");
-    let hot_10m_atk_dir = ckpt_root.join("hot_k32_10m_atk");
+    let hot_10m_dir = hot_dir_override.unwrap_or_else(|| ckpt_root.join("hot_k32_10m"));
+    let hot_10m_atk_dir = hot_atk_override.unwrap_or_else(|| ckpt_root.join("hot_k32_10m_atk"));
     clone_rocksdb_checkpoint(&hot_10m_dir, &hot_10m_atk_dir);
     let (n10, v10, rid10) = load_hot_checkpoint_meta(&hot_10m_dir);
     let (setup_full, new_ver, new_rid) = {
@@ -969,50 +983,52 @@ fn run_prepare_attack(args: &[String]) {
     };
     let _ = fs::remove_dir_all(&tmp_dirty);
 
-    // 3) MPT setup checkpoint
-    let mpt_10m_dir = ckpt_root.join("mpt_10m");
-    let mpt_10m_atk_dir = ckpt_root.join("mpt_10m_atk");
-    clone_rocksdb_checkpoint(&mpt_10m_dir, &mpt_10m_atk_dir);
-    let (mn10, mv10, mut mroot) = load_mpt_checkpoint_meta(&mpt_10m_dir);
-    {
-        set_mpt_metrics_enabled(false);
-        let db = open_rocksdb(&mpt_10m_atk_dir, cache_mb);
-        let kv: Arc<dyn KeyValueDB> = Arc::clone(&db) as Arc<dyn KeyValueDB>;
-        let mut jdb = parity_journaldb::new(kv, Algorithm::OverlayRecent, 0);
+    // 3) MPT setup checkpoint (skip when --hot-only is set, e.g. k=16 / k=64 E7)
+    if !hot_only {
+        let mpt_10m_dir = ckpt_root.join("mpt_10m");
+        let mpt_10m_atk_dir = ckpt_root.join("mpt_10m_atk");
+        clone_rocksdb_checkpoint(&mpt_10m_dir, &mpt_10m_atk_dir);
+        let (mn10, mv10, mut mroot) = load_mpt_checkpoint_meta(&mpt_10m_dir);
         {
-            let hash_db = jdb.as_hash_db_mut();
-            let mut trie = TrieDBMut::from_existing(hash_db, &mut mroot).unwrap();
-            for k in &atk_keys {
-                trie.insert(k, &Keccak256Hasher::hash(k)).unwrap();
+            set_mpt_metrics_enabled(false);
+            let db = open_rocksdb(&mpt_10m_atk_dir, cache_mb);
+            let kv: Arc<dyn KeyValueDB> = Arc::clone(&db) as Arc<dyn KeyValueDB>;
+            let mut jdb = parity_journaldb::new(kv, Algorithm::OverlayRecent, 0);
+            {
+                let hash_db = jdb.as_hash_db_mut();
+                let mut trie = TrieDBMut::from_existing(hash_db, &mut mroot).unwrap();
+                for k in &atk_keys {
+                    trie.insert(k, &Keccak256Hasher::hash(k)).unwrap();
+                }
             }
+            let mut batch = DBTransaction::new();
+            jdb.journal_under(&mut batch, mv10, &epoch_hash(mv10 as usize))
+                .unwrap();
+            jdb.mark_canonical(&mut batch, mv10, &epoch_hash(mv10 as usize))
+                .unwrap();
+            jdb.backing().write(batch).unwrap();
+            jdb.flush();
+            let mut root_batch = DBTransaction::new();
+            root_batch.ops.push(DBOp::Insert {
+                col: 0,
+                key: DBKey::from_slice(&[0u8; 256]),
+                value: mroot.as_bytes().to_vec(),
+            });
+            jdb.backing().write(root_batch).unwrap();
+            jdb.flush();
+            db.flush_memtables().unwrap();
+            write_mpt_checkpoint_meta(
+                &mpt_10m_atk_dir,
+                mn10 + atk_keys.len() as u64,
+                mv10 + 1,
+                mroot,
+            );
         }
-        let mut batch = DBTransaction::new();
-        jdb.journal_under(&mut batch, mv10, &epoch_hash(mv10 as usize))
-            .unwrap();
-        jdb.mark_canonical(&mut batch, mv10, &epoch_hash(mv10 as usize))
-            .unwrap();
-        jdb.backing().write(batch).unwrap();
-        jdb.flush();
-        let mut root_batch = DBTransaction::new();
-        root_batch.ops.push(DBOp::Insert {
-            col: 0,
-            key: DBKey::from_slice(&[0u8; 256]),
-            value: mroot.as_bytes().to_vec(),
-        });
-        jdb.backing().write(root_batch).unwrap();
-        jdb.flush();
-        db.flush_memtables().unwrap();
-        write_mpt_checkpoint_meta(
-            &mpt_10m_atk_dir,
-            mn10 + atk_keys.len() as u64,
-            mv10 + 1,
-            mroot,
-        );
     }
 
     let json = format!(
-        "{{\n  \"setupFull\": {:.6},\n  \"dirtyLOne\": {},\n  \"dirtyLTwo\": {},\n  \"dirtyLThree\": {},\n  \"probe_bMAdv\": {:.3},\n  \"probe_hMAdv\": {:.3}\n}}\n",
-        setup_full, dirty_l1, dirty_l2, dirty_l3, probe_b, probe_p
+        "{{\n  \"max_fanout\": {},\n  \"setupFull\": {:.6},\n  \"dirtyLOne\": {},\n  \"dirtyLTwo\": {},\n  \"dirtyLThree\": {},\n  \"probe_bMAdv\": {:.3},\n  \"probe_hMAdv\": {:.3}\n}}\n",
+        MAX_FANOUT, setup_full, dirty_l1, dirty_l2, dirty_l3, probe_b, probe_p
     );
     fs::write(&out_json, &json).expect("write setup_and_dirty.json");
     println!("[PrepareAttack] {}", json.trim());

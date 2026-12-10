@@ -1,8 +1,7 @@
 //! Insert operations (Copy-on-Write)
 
 use super::core::PersistentHOTNode;
-use super::types::{InsertInformation, NodeRef};
-use crate::bits::pdep32;
+use super::types::{pdep_pk, EntryMask, InsertInformation, NodeRef, PartialKey};
 
 impl PersistentHOTNode {
     /// Normal Insert: add new entry, return new node
@@ -38,7 +37,7 @@ impl PersistentHOTNode {
         let is_new_bit = (new_node.extraction_masks[bit_chunk] & bit_mask) == 0;
 
         // Step 2: If it's a new bit, update extraction_masks and re-encode sparse keys
-        let new_bit_mask: u32 = if is_new_bit {
+        let new_bit_mask: PartialKey = if is_new_bit {
             // First add to extraction_masks (so get_mask_for_bit can work)
             new_node.extraction_masks[bit_chunk] |= bit_mask;
             // Update first_disc_bit cache (if new bit is smaller)
@@ -59,7 +58,7 @@ impl PersistentHOTNode {
             // Re-encode all existing sparse keys using PDEP
             for i in 0..new_node.len() {
                 new_node.sparse_partial_keys[i] =
-                    pdep32(new_node.sparse_partial_keys[i], deposit_mask);
+                    pdep_pk(new_node.sparse_partial_keys[i], deposit_mask);
             }
 
             new_bit_mask
@@ -126,8 +125,8 @@ impl PersistentHOTNode {
         let is_new_bit = (new_node.extraction_masks[bit_chunk] & bit_mask) == 0;
 
         // Step 2: If it's a new bit, update extraction_masks and re-encode sparse keys
-        let mut deposit_mask: Option<u32> = None;
-        let new_bit_mask: u32 = if is_new_bit {
+        let mut deposit_mask: Option<PartialKey> = None;
+        let new_bit_mask: PartialKey = if is_new_bit {
             new_node.extraction_masks[bit_chunk] |= bit_mask;
             // Update first_disc_bit cache (if new bit is smaller)
             if new_bit < new_node.first_disc_bit {
@@ -145,7 +144,7 @@ impl PersistentHOTNode {
             // Re-encode all existing sparse keys using PDEP
             for i in 0..new_node.len() {
                 new_node.sparse_partial_keys[i] =
-                    pdep32(new_node.sparse_partial_keys[i], deposit_mask_value);
+                    pdep_pk(new_node.sparse_partial_keys[i], deposit_mask_value);
             }
 
             new_bit_mask
@@ -157,7 +156,7 @@ impl PersistentHOTNode {
         // This is the key difference from with_new_entry!
         let affected_mask = info.affected_subtree_mask;
         for i in 0..new_node.len() {
-            if (affected_mask & (1 << i)) != 0 {
+            if (affected_mask & ((1 as EntryMask) << i)) != 0 {
                 // This entry belongs to affected subtree
                 // Set its new bit to !new_bit_value (opposite of new key)
                 if info.new_bit_value {
@@ -173,7 +172,7 @@ impl PersistentHOTNode {
         // Step 4: Calculate sparse partial key for new entry
         // Based on subtree_prefix + new_bit_value (aligned with C++ addEntry)
         let base_prefix = match deposit_mask {
-            Some(mask) => pdep32(info.subtree_prefix_partial_key, mask),
+            Some(mask) => pdep_pk(info.subtree_prefix_partial_key, mask),
             None => info.subtree_prefix_partial_key,
         };
         let new_sparse_key = if info.new_bit_value {
@@ -234,8 +233,8 @@ impl PersistentHOTNode {
         let old_all_bits = self.get_all_mask_bits();
 
         // Step 2: If it's a new bit, update extraction_masks and re-encode sparse keys
-        let mut deposit_mask: Option<u32> = None;
-        let new_bit_mask: u32 = if is_new_bit {
+        let mut deposit_mask: Option<PartialKey> = None;
+        let new_bit_mask: PartialKey = if is_new_bit {
             self.extraction_masks[bit_chunk] |= bit_mask;
             // Update first_disc_bit cache (if new bit is smaller)
             if new_bit < self.first_disc_bit {
@@ -252,7 +251,7 @@ impl PersistentHOTNode {
             // Re-encode all existing sparse keys using PDEP
             for i in 0..self.len() {
                 self.sparse_partial_keys[i] =
-                    pdep32(self.sparse_partial_keys[i], deposit_mask_value);
+                    pdep_pk(self.sparse_partial_keys[i], deposit_mask_value);
             }
 
             new_bit_mask
@@ -263,7 +262,7 @@ impl PersistentHOTNode {
         // Step 3: Update sparse keys of **all** entries in affected subtree
         let affected_mask = info.affected_subtree_mask;
         for i in 0..self.len() {
-            if (affected_mask & (1 << i)) != 0 {
+            if (affected_mask & ((1 as EntryMask) << i)) != 0 {
                 if !info.new_bit_value {
                     // New key's bit=0, affected entries' bit=1
                     self.sparse_partial_keys[i] |= new_bit_mask;
@@ -273,7 +272,7 @@ impl PersistentHOTNode {
 
         // Step 4: Calculate sparse partial key for new entry
         let base_prefix = match deposit_mask {
-            Some(mask) => pdep32(info.subtree_prefix_partial_key, mask),
+            Some(mask) => pdep_pk(info.subtree_prefix_partial_key, mask),
             None => info.subtree_prefix_partial_key,
         };
         let new_sparse_key = if info.new_bit_value {

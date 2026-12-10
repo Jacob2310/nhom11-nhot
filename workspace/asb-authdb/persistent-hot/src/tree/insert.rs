@@ -601,7 +601,7 @@ impl<H: Hasher> HOTTree<H> {
             }
         } else {
             // ===== Parent Pull Up =====
-            if parent_node.len() < 32 {
+            if parent_node.len() < crate::node::MAX_FANOUT {
                 let bi_node = BiNode::from_existing_and_new(
                     diff_bit,
                     existing_key,
@@ -685,7 +685,7 @@ impl<H: Hasher> HOTTree<H> {
             NodeRef::Temp(tid) => {
                 // ===== Temp path: attempt in-place modification =====
                 // First check if overflow is needed (within immutable borrow scope)
-                let is_full = node.len() >= 32;
+                let is_full = node.len() >= crate::node::MAX_FANOUT;
 
                 if is_full {
                     // Overflow: use scope isolation, no clone needed
@@ -714,7 +714,7 @@ impl<H: Hasher> HOTTree<H> {
             }
             NodeRef::Real(_) => {
                 // ===== Real path: maintain COW semantics =====
-                if node.len() >= 32 {
+                if node.len() >= crate::node::MAX_FANOUT {
                     return self.handle_overflow_normal_insert_deferred(
                         stack,
                         current_ref,

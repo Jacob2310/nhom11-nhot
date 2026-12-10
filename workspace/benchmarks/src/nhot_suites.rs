@@ -333,15 +333,19 @@ pub fn run_e2_profile(args: &[String]) {
         tree.cost_metrics.reset();
 
         let mut prng: u64 = 0xE2E2_0000u64;
-        let total = if rep == 0 { warmup } else { warmup + commits };
+        // For rep == 0 (unmeasured OS page-cache / allocator / Rayon pre-warm),
+        // touch the full working set so rep 1..=repeats measure steady-state CPU profile
+        // instead of cold RocksDB SST faults.
+        let total = warmup + commits;
         let mut batches = Vec::with_capacity(total);
         for u_idx in 0..total {
             let tag = ((rep * 17 + u_idx + 1) & 0xfe) as u8 | 1;
             batches.push(gen_uniform_writes(&mut prng, num_keys, ATTACK_WRITES_DEFAULT, &prefix16, tag));
         }
 
-        // Warmup commits (rep == 0 is throwaway process/Rayon/allocator pre-warm)
-        for u_idx in 0..warmup {
+        // Warmup commits (rep == 0 runs the full working set and exits before profiling)
+        let prewarm_end = if rep == 0 { total } else { warmup };
+        for u_idx in 0..prewarm_end {
             for (k, v) in &batches[u_idx] {
                 tree.insert(k, v.to_vec()).unwrap();
             }
@@ -556,6 +560,7 @@ pub fn run_verify_equiv(args: &[String]) {
 pub fn run_hot_only(args: &[String]) {
     let mut scheme_name = String::from("nhot");
     let mut ckpt_root = PathBuf::from("/home/unean/kiet_nhot_work/checkpoints");
+    let mut hot_atk_dir: Option<PathBuf> = None;
     let mut attack_bin = PathBuf::from("/home/unean/kiet_nhot_work/checkpoints/attack_7741_k32_10m.bin");
     let mut trace_bin: Option<PathBuf> = None;
     let mut work_dir = PathBuf::from("/home/unean/kiet_nhot_work/tmp/hot_suite");
@@ -571,6 +576,7 @@ pub fn run_hot_only(args: &[String]) {
         match args[i].as_str() {
             "--scheme-name" => { scheme_name = args[i + 1].clone(); i += 2; }
             "--ckpt-root" => { ckpt_root = PathBuf::from(&args[i + 1]); i += 2; }
+            "--hot-atk-dir" => { hot_atk_dir = Some(PathBuf::from(&args[i + 1])); i += 2; }
             "--attack-bin" => { attack_bin = PathBuf::from(&args[i + 1]); i += 2; }
             "--trace-bin" => { trace_bin = Some(PathBuf::from(&args[i + 1])); i += 2; }
             "--work-dir" => { work_dir = PathBuf::from(&args[i + 1]); i += 2; }
@@ -601,7 +607,7 @@ pub fn run_hot_only(args: &[String]) {
         for wk in order {
             let ckpt_dir = match wk.as_str() {
                 "uniform" => ckpt_root.join("hot_k32_10m"),
-                "attack" => ckpt_root.join("hot_k32_10m_atk"),
+                "attack" => hot_atk_dir.clone().unwrap_or_else(|| ckpt_root.join("hot_k32_10m_atk")),
                 "trace" => ckpt_root.join("hot_k32_trace"),
                 other => panic!("Bad workload {}", other),
             };

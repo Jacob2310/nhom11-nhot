@@ -6,7 +6,92 @@ use bincode::Options;
 use serde::{Deserialize, Serialize};
 
 use super::utils::extract_bit;
+#[cfg(feature = "fanout64")]
+use crate::bits::{pdep64, pext64};
+#[cfg(not(feature = "fanout64"))]
+use crate::bits::{pdep32, pext32};
 use crate::hash::Hasher;
+
+// ============================================================================
+// Compile-Time Fanout & Partial-Key Width (k ∈ {16, 32, 64})
+// ============================================================================
+
+/// Maximum fanout (`k`) per internal node (default: 32; `fanout16` = 16, `fanout64` = 64).
+#[cfg(feature = "fanout16")]
+pub const MAX_FANOUT: usize = 16;
+#[cfg(feature = "fanout64")]
+pub const MAX_FANOUT: usize = 64;
+#[cfg(not(any(feature = "fanout16", feature = "fanout64")))]
+pub const MAX_FANOUT: usize = 32;
+
+/// Bitmask type tracking valid child entries (`u32` for `k<=32`, `u64` for `k=64`).
+#[cfg(feature = "fanout64")]
+pub type EntryMask = u64;
+#[cfg(not(feature = "fanout64"))]
+pub type EntryMask = u32;
+
+/// Sparse/dense partial-key integer type (`u32` for `k<=32` where span<=31; `u64` for `k=64` where span<=63).
+#[cfg(feature = "fanout64")]
+pub type PartialKey = u64;
+#[cfg(not(feature = "fanout64"))]
+pub type PartialKey = u32;
+
+/// EntryMask value with all `MAX_FANOUT` low bits set.
+#[cfg(feature = "fanout16")]
+pub const FULL_ENTRY_MASK: EntryMask = 0xFFFFu32;
+#[cfg(feature = "fanout64")]
+pub const FULL_ENTRY_MASK: EntryMask = u64::MAX;
+#[cfg(not(any(feature = "fanout16", feature = "fanout64")))]
+pub const FULL_ENTRY_MASK: EntryMask = u32::MAX;
+
+/// Return `EntryMask` with lowest `len` bits set (safe when `len >= MAX_FANOUT`).
+#[inline]
+pub fn low_bits_entry_mask(len: usize) -> EntryMask {
+    if len == 0 {
+        0
+    } else if len >= MAX_FANOUT {
+        FULL_ENTRY_MASK
+    } else {
+        (1 as EntryMask).wrapping_shl(len as u32).wrapping_sub(1)
+    }
+}
+
+/// Return `PartialKey` with lowest `bits` bits set (safe across bit width).
+#[inline]
+pub fn low_bits_pk_mask(bits: u32) -> PartialKey {
+    let width = (std::mem::size_of::<PartialKey>() * 8) as u32;
+    if bits == 0 {
+        0
+    } else if bits >= width {
+        PartialKey::MAX
+    } else {
+        ((1 as PartialKey) << bits) - 1
+    }
+}
+
+#[inline]
+pub fn pext_pk(src: PartialKey, mask: PartialKey) -> PartialKey {
+    #[cfg(feature = "fanout64")]
+    {
+        pext64(src, mask)
+    }
+    #[cfg(not(feature = "fanout64"))]
+    {
+        pext32(src, mask)
+    }
+}
+
+#[inline]
+pub fn pdep_pk(src: PartialKey, mask: PartialKey) -> PartialKey {
+    #[cfg(feature = "fanout64")]
+    {
+        pdep64(src, mask)
+    }
+    #[cfg(not(feature = "fanout64"))]
+    {
+        pdep32(src, mask)
+    }
+}
 
 // ============================================================================
 // NodeId
@@ -470,7 +555,7 @@ pub struct SearchResult {
     /// Matched index (last partial key match)
     pub index: usize,
     /// Searched dense partial key (avoid redundant calculation)
-    pub dense_key: u32,
+    pub dense_key: PartialKey,
 }
 
 // ============================================================================
@@ -538,7 +623,7 @@ impl LeafData {
 #[derive(Debug, Clone)]
 pub struct InsertInformation {
     /// Partial key of prefix bits shared by all entries in affected subtree
-    pub subtree_prefix_partial_key: u32,
+    pub subtree_prefix_partial_key: PartialKey,
     /// Index of first entry in affected subtree
     pub first_index_in_affected_subtree: usize,
     /// Total number of entries in affected subtree
@@ -548,7 +633,7 @@ pub struct InsertInformation {
     /// New key's value at discriminative bit
     pub new_bit_value: bool,
     /// Bitmask of affected subtree (bit i = 1 means entry i belongs to affected subtree)
-    pub affected_subtree_mask: u32,
+    pub affected_subtree_mask: EntryMask,
 }
 
 impl InsertInformation {

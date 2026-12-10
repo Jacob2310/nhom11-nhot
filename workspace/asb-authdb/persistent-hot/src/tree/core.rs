@@ -29,7 +29,9 @@ use rustc_hash::FxHasher;
 type FxBuildHasher = BuildHasherDefault<FxHasher>;
 
 use crate::hash::{Blake3Hasher, Hasher};
-use crate::node::{LeafData, NodeId, NodeRef, PersistentHOTNode, DELTA_FLAG, INVALID_TEMP_ID, LEAF_FLAG};
+#[cfg(feature = "d1")]
+use crate::node::DELTA_FLAG;
+use crate::node::{LeafData, NodeId, NodeRef, PersistentHOTNode, INVALID_TEMP_ID, LEAF_FLAG};
 
 use super::arena::{PendingArena, DEFAULT_LEAF_CAPACITY, DEFAULT_NODE_CAPACITY};
 use crate::store::{Result, StoreError};

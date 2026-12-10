@@ -5,7 +5,9 @@
 //! recomputes at most `min(t * log2(P), P - 1)` 2-to-1 compressions.
 
 use crate::hash::Hasher;
-use crate::node::{NodeRef, PersistentHOTNode};
+use crate::node::{
+    low_bits_entry_mask, EntryMask, NodeRef, PartialKey, PersistentHOTNode, MAX_FANOUT,
+};
 
 /// Cached CMR binary tree internal hashes (`P - 1` 32-byte hashes, 1-indexed heap layout).
 #[derive(Debug, Clone)]
@@ -44,7 +46,7 @@ impl CachedCmr {
                 single_root: PersistentHOTNode::ZERO_HASH,
             };
         }
-        let mut leaves = [[0u8; 32]; 32];
+        let mut leaves = [[0u8; 32]; MAX_FANOUT];
         for i in 0..len {
             match &node.children[i] {
                 NodeRef::Real(id) => leaves[i] = *id.content_hash(),
@@ -103,7 +105,7 @@ impl CachedCmr {
     pub fn update_incremental<H: Hasher>(
         &mut self,
         node: &PersistentHOTNode,
-        dirty_mask: u32,
+        dirty_mask: EntryMask,
     ) -> ([u8; 32], usize) {
         let len = node.len();
         debug_assert_eq!(len, self.leaves_len);
@@ -117,7 +119,7 @@ impl CachedCmr {
             return (self.single_root, 0);
         }
 
-        let valid_mask = if len == 32 { u32::MAX } else { (1u32 << len) - 1 };
+        let valid_mask = low_bits_entry_mask(len);
         let mut leaf_dirty = dirty_mask & valid_mask;
         if leaf_dirty == 0 {
             return (self.internal_nodes[0], 0);
@@ -125,11 +127,11 @@ impl CachedCmr {
 
         let padded = self.padded_len;
         let first_start = padded / 2;
-        let mut level_dirty: u32 = 0;
+        let mut level_dirty: EntryMask = 0;
         while leaf_dirty != 0 {
             let idx = leaf_dirty.trailing_zeros() as usize;
             leaf_dirty &= leaf_dirty - 1;
-            level_dirty |= 1u32 << (idx >> 1);
+            level_dirty |= (1 as EntryMask) << (idx >> 1);
         }
 
         let mut comps = 0usize;
@@ -137,7 +139,7 @@ impl CachedCmr {
 
         // Level right above leaves
         {
-            let mut next_dirty: u32 = 0;
+            let mut next_dirty: EntryMask = 0;
             let mut cur = level_dirty;
             while cur != 0 {
                 let offset = cur.trailing_zeros() as usize;
@@ -165,7 +167,7 @@ impl CachedCmr {
                 let heap_idx = first_start + offset;
                 self.internal_nodes[heap_idx - 1] = H::hash(&combined);
                 comps += 1;
-                next_dirty |= 1u32 << (offset >> 1);
+                next_dirty |= (1 as EntryMask) << (offset >> 1);
             }
             level_dirty = next_dirty;
         }
@@ -173,7 +175,7 @@ impl CachedCmr {
         // Higher internal levels
         let mut level_start = first_start / 2;
         while level_start >= 1 {
-            let mut next_dirty: u32 = 0;
+            let mut next_dirty: EntryMask = 0;
             let mut cur = level_dirty;
             while cur != 0 {
                 let offset = cur.trailing_zeros() as usize;
@@ -185,7 +187,7 @@ impl CachedCmr {
                 combined[32..].copy_from_slice(&right);
                 self.internal_nodes[heap_idx - 1] = H::hash(&combined);
                 comps += 1;
-                next_dirty |= 1u32 << (offset >> 1);
+                next_dirty |= (1 as EntryMask) << (offset >> 1);
             }
             level_dirty = next_dirty;
             level_start /= 2;
@@ -202,16 +204,18 @@ pub fn compute_content_hash_with_cmr<H: Hasher>(
     children_merkle_root: &[u8; 32],
 ) -> [u8; 32] {
     let len = node.len();
-    let mut buf = [0u8; 320];
+    const BUF_CAP: usize = 32 + MAX_FANOUT * std::mem::size_of::<PartialKey>() + 32 + MAX_FANOUT * 4;
+    let mut buf = [0u8; BUF_CAP];
+    let spk_bytes = len * std::mem::size_of::<PartialKey>();
     unsafe {
         std::ptr::copy_nonoverlapping(node.extraction_masks.as_ptr() as *const u8, buf.as_mut_ptr(), 32);
         std::ptr::copy_nonoverlapping(
             node.sparse_partial_keys.as_ptr() as *const u8,
             buf.as_mut_ptr().add(32),
-            len * 4,
+            spk_bytes,
         );
     }
-    let off1 = 32 + len * 4;
+    let off1 = 32 + spk_bytes;
     buf[off1..off1 + 32].copy_from_slice(children_merkle_root);
     let off2 = off1 + 32;
     unsafe {
@@ -233,10 +237,10 @@ mod tests {
 
     #[test]
     fn test_d2_incremental_cmr_check_c4_all_fanouts() {
-        for m in 2..=32usize {
+        for m in 2..=MAX_FANOUT {
             let mut base = PersistentHOTNode::empty(1);
             for i in 0..m {
-                base.push_entry(i as u32, NodeRef::Real(NodeId::leaf(1, &[(i * 7 + 1) as u8; 32])));
+                base.push_entry(i as PartialKey, NodeRef::Real(NodeId::leaf(1, &[(i * 7 + 1) as u8; 32])));
             }
             let cmr_template = CachedCmr::build::<Keccak256Hasher>(&base);
             assert_eq!(cmr_template.root(), base.compute_children_merkle_root::<Keccak256Hasher>());
@@ -247,11 +251,11 @@ mod tests {
             for t in [1usize, 2, 3, (m / 2).max(1), m] {
                 let mut mutated = base.clone();
                 let mut cmr = cmr_template.clone();
-                let mut mask = 0u32;
+                let mut mask: EntryMask = 0;
                 for j in 0..t.min(m) {
                     let idx = (j * 5 + 3) % m;
                     mutated.children[idx] = NodeRef::Real(NodeId::leaf(2, &[0xA0 ^ (idx as u8); 32]));
-                    mask |= 1u32 << idx;
+                    mask |= (1 as EntryMask) << idx;
                 }
                 let actual_t = mask.count_ones() as usize;
                 let (inc_root, comps) = cmr.update_incremental::<Keccak256Hasher>(&mutated, mask);

@@ -170,7 +170,7 @@ impl<K: Eq + Hash + Clone, V> S3FifoSlabCache<K, V> {
 
     #[inline]
     fn evict_one(&mut self) -> bool {
-        if self.live_small > self.small_cap || self.live_main == 0 {
+        if self.live_small >= self.small_cap || self.live_main == 0 {
             if self.evict_small() {
                 return true;
             }
@@ -210,14 +210,19 @@ impl<K: Eq + Hash + Clone, V> S3FifoSlabCache<K, V> {
                 slot.freq = 0;
                 slot.in_main = true;
                 self.live_small = self.live_small.saturating_sub(1);
+                let mut evicted_from_main = false;
                 while self.live_main >= self.main_cap {
-                    if !self.evict_main() {
+                    if self.evict_main() {
+                        evicted_from_main = true;
+                    } else {
                         break;
                     }
                 }
                 self.main.push_back(handle);
                 self.live_main += 1;
-                return true;
+                if evicted_from_main {
+                    return true;
+                }
             } else {
                 let evicted_key = slot.key.clone();
                 slot.val = None;
@@ -275,5 +280,38 @@ mod tests {
         // Most hot keys (unlike LRU which loses 100% of 0..50!) must remain in Main
         let retained = (0..50u64).filter(|k| cache.peek(k).is_some()).count();
         assert!(retained >= 40, "S3-FIFO retained only {}/50 hot keys after 500-key scan", retained);
+    }
+
+    #[test]
+    fn test_s3fifo_scan_protects_main() {
+        let mut cache: S3FifoSlabCache<u64, u64> = S3FifoSlabCache::new(1000);
+        // Fill main with 500 hot benign keys (accessed >= 2 times) while small churns
+        for k in 0..500u64 {
+            cache.insert(k, k * 10);
+            let _ = cache.get(&k);
+            let _ = cache.get(&k);
+        }
+        // Push benign keys out of small so they promote into main cleanly
+        for pad in 500..700u64 {
+            cache.insert(pad, pad);
+        }
+        for k in 0..500u64 {
+            let _ = cache.get(&k);
+        }
+        let before_scan = (0..500u64).filter(|k| cache.peek(k).is_some()).count();
+        assert!(before_scan >= 480, "expected >=480 warm keys before scan, got {}", before_scan);
+
+        // Stream 10,000 one-touch cold scan/attack keys
+        for scan in 10_000..20_000u64 {
+            cache.insert(scan, scan);
+        }
+
+        let after_scan = (0..500u64).filter(|k| cache.peek(k).is_some()).count();
+        assert!(
+            after_scan >= 475,
+            "S3-FIFO main queue leaked under 10k one-touch scan: {}/500 retained (before={})",
+            after_scan,
+            before_scan
+        );
     }
 }

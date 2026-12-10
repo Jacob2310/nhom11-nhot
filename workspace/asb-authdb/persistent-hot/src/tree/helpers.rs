@@ -226,7 +226,7 @@ impl<H: Hasher> HOTTree<H> {
     pub(super) fn find_affected_entry(
         &self,
         node: &PersistentHOTNode,
-        dense_key: u32,
+        dense_key: crate::node::PartialKey,
     ) -> Option<usize> {
         // Use sparse matching to find the last entry where (dense & sparse) == sparse
         for i in (0..node.len()).rev() {

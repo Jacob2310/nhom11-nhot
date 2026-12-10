@@ -352,12 +352,12 @@ mod tests {
     #[test]
     fn test_overflow_disc_bit_less_than_first_bit_preserves_subtree_leaf_count() {
         let mut tree = create_deferred_test_tree();
+        let k = crate::node::MAX_FANOUT;
 
-        // Step 1: Insert 32 keys, all keys' first byte = 0x00, subsequent bytes different
-        // This ensures the node's first_disc_bit >= 8 (since first 8 bits are all same)
-        for i in 0u8..32 {
+        // Step 1: Insert MAX_FANOUT keys, all keys' first byte = 0x00, second byte unique
+        for i in 0..k {
             let mut key = [0u8; 32];
-            key[1] = i; // Distinguish in second byte
+            key[1] = i as u8;
             tree.insert(&key, format!("value_{}", i).into_bytes())
                 .unwrap();
         }
@@ -365,64 +365,42 @@ mod tests {
         // Commit ensures node is correctly built
         tree.commit(0).unwrap();
 
-        // Verify there are 32 leaves at this point
         let count_before = tree.iter().count();
-        assert_eq!(count_before, 32, "Should have 32 leaves");
+        assert_eq!(count_before, k, "Should have {} leaves", k);
 
-        // Step 2: Insert a new key with first byte = 0x80
-        // This key differs from all existing keys at bit 0
-        // Triggers disc_bit(0) < first_disc_bit branch
+        // Step 2: Insert a new key with first byte = 0x80 (triggers disc_bit(0) < first_disc_bit branch)
         let mut new_key = [0u8; 32];
-        new_key[0] = 0x80; // bit 0 = 1, differs from all 0x00 keys at bit 0
+        new_key[0] = 0x80;
 
         tree.insert(&new_key, b"new_value".to_vec()).unwrap();
 
-        // Step 3: Commit and get root
         tree.commit(1).unwrap();
         let _root_id = tree.root_id().expect("Should have root");
 
-        // Verify leaf count
         let count_after = tree.iter().count();
-        assert_eq!(count_after, 33, "Should have 33 leaves");
+        assert_eq!(count_after, k + 1, "Should have {} leaves", k + 1);
 
-        // Step 4: Verify leaf_count via lower_bound proof
-        // If leaf_count is wrong, rank calculation will be incorrect
         let first = [0u8; 32];
         let proof = tree
             .prove_lower_bound(&first)
             .expect("prove_lower_bound should not fail")
             .expect("lower_bound proof should exist");
 
-        // Key verification: check root's child_leaf_counts
-        // If overflow path's leaf_count fix is correct, should be [32, 1]
-        // If incorrect (old code), would be [0, 1] or similar
-        assert!(
-            !proof.path.is_empty(),
-            "Path should not be empty"
-        );
+        assert!(!proof.path.is_empty(), "Path should not be empty");
 
         let root_entry = &proof.path[0];
         let total_leaf_count: u32 = root_entry.child_leaf_counts.iter().sum();
 
         assert_eq!(
-            total_leaf_count, 33,
-            "Root's child_leaf_counts sum should be 33, but is {}.\n\
-             child_leaf_counts = {:?}\n\
-             This indicates overflow disc_bit < first_bit branch has incorrect leaf_count calculation",
             total_leaf_count,
+            (k + 1) as u32,
+            "Root's child_leaf_counts sum should be {}, but is {:?}",
+            k + 1,
             root_entry.child_leaf_counts
         );
 
-        // Additional verification: check specific distribution
-        // Since new key (0x80...) differs from old keys (0x00...) at bit 0
-        // root should have 2 children: one subtree with 32 leaves, one subtree with 1 leaf
-        assert_eq!(
-            root_entry.child_leaf_counts.len(),
-            2,
-            "Root should have 2 children"
-        );
+        assert_eq!(root_entry.child_leaf_counts.len(), 2, "Root should have 2 children");
 
-        // Verify specific leaf_count distribution
         let sorted_counts: Vec<u32> = {
             let mut c = root_entry.child_leaf_counts.clone();
             c.sort();
@@ -430,8 +408,9 @@ mod tests {
         };
         assert_eq!(
             sorted_counts,
-            vec![1, 32],
-            "child_leaf_counts should be [1, 32] or [32, 1], but is {:?}",
+            vec![1, k as u32],
+            "child_leaf_counts should be [1, {}], but is {:?}",
+            k,
             root_entry.child_leaf_counts
         );
     }

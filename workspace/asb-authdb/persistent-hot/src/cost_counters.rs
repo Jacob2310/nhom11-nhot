@@ -201,20 +201,20 @@ mod tests {
         keccak_perms_for_len, reset_keccak_perms, set_keccak_perm_counting, take_keccak_perms,
         Keccak256Hasher,
     };
-    use crate::node::{NodeId, NodeRef, PersistentHOTNode};
+    use crate::node::{NodeId, NodeRef, PartialKey, PersistentHOTNode, MAX_FANOUT};
 
     use std::sync::Mutex;
     static PERM_TEST_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
-    fn test_k32_full_node_cost_4848b_34perms() {
+    fn test_full_node_cost_matches_costmodel() {
         let _g = PERM_TEST_LOCK.lock().unwrap();
         let mut node = PersistentHOTNode::empty(1);
-        for i in 0..32usize {
+        for i in 0..MAX_FANOUT {
             let fake_leaf = NodeId::leaf(1, &[i as u8; 32]);
-            node.push_entry(i as u32, NodeRef::Real(fake_leaf));
+            node.push_entry(i as PartialKey, NodeRef::Real(fake_leaf));
         }
-        assert_eq!(node.len(), 32);
+        assert_eq!(node.len(), MAX_FANOUT);
 
         reset_keccak_perms();
         set_keccak_perm_counting(true);
@@ -223,18 +223,27 @@ mod tests {
         let perms = take_keccak_perms();
         let bytes = mhot_dirty_node_bytes(node.len());
 
-        assert_eq!(bytes, 4848, "1 full k=32 node must be 3*(80+48*32) = 4,848 B");
-        assert_eq!(perms, 34, "1 full k=32 node must take 31 + 3 = 34 Keccak permutations");
+        let expected_bytes = 3 * (80 + 48 * (MAX_FANOUT as u64));
+        let expected_cmr = (MAX_FANOUT.next_power_of_two() - 1) as u64;
+        let spk_stride = std::mem::size_of::<PartialKey>();
+        let expected_content = keccak_perms_for_len(64 + (spk_stride + 4) * MAX_FANOUT);
+        assert_eq!(bytes, expected_bytes);
+        assert_eq!(perms, expected_cmr + expected_content);
+        if MAX_FANOUT == 32 {
+            assert_eq!(bytes, 4848);
+            assert_eq!(perms, 34);
+        }
     }
 
     #[test]
-    fn test_mhot_node_cost_all_m_2_to_32() {
+    fn test_mhot_node_cost_all_m_2_to_max() {
         let _g = PERM_TEST_LOCK.lock().unwrap();
-        for m in 2..=32usize {
+        let spk_stride = std::mem::size_of::<PartialKey>();
+        for m in 2..=MAX_FANOUT {
             let mut node = PersistentHOTNode::empty(1);
             for i in 0..m {
                 let fake_leaf = NodeId::leaf(1, &[i as u8; 32]);
-                node.push_entry(i as u32, NodeRef::Real(fake_leaf));
+                node.push_entry(i as PartialKey, NodeRef::Real(fake_leaf));
             }
             reset_keccak_perms();
             set_keccak_perm_counting(true);
@@ -245,7 +254,7 @@ mod tests {
 
             let expected_bytes = 3 * (80 + 48 * (m as u64));
             let expected_cmr = (m.next_power_of_two() - 1) as u64;
-            let expected_content = keccak_perms_for_len(64 + 8 * m);
+            let expected_content = keccak_perms_for_len(64 + (spk_stride + 4) * m);
             assert_eq!(bytes, expected_bytes, "bytes mismatch at m={}", m);
             assert_eq!(
                 perms,

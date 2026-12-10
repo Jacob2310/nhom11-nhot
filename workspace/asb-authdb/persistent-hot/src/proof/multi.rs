@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::hash::Hasher;
 use crate::multiproof::CompactMultiproof;
-use crate::node::{LeafData, NodeId};
+use crate::node::{LeafData, NodeId, PartialKey};
 
 use super::{compute_dense_key, compute_node_content_hash, search_in_sparse_keys};
 
@@ -28,7 +28,7 @@ pub struct MultiProofNodeEntry {
     /// Node's extraction masks
     pub extraction_masks: [u64; 4],
     /// Sparse partial keys of all children
-    pub sparse_partial_keys: Vec<u32>,
+    pub sparse_partial_keys: Vec<PartialKey>,
     /// Leaf counts of all children (used to compute content_hash and Range Proof)
     ///
     /// V3 added: Number of leaves in each child subtree
@@ -250,7 +250,7 @@ impl HOTMultiProof {
             .iter()
             .flat_map(|level| level.iter())
             .map(|n| {
-                32 + n.sparse_partial_keys.len() * 4
+                32 + n.sparse_partial_keys.len() * std::mem::size_of::<PartialKey>()
                     + 1
                     + 8
                     + n.children_multiproof.size()

@@ -75,3 +75,5 @@ d1 = []  # N-HOT D1: Handle arena delta pending nodes (no clone)
 d2 = []  # N-HOT D2: Incremental CMR using cached internal hashes
 d3 = []  # N-HOT D3: Delta-chain persistence + background FIFO consolidator
 d4 = []  # N-HOT D4: S3-FIFO slab node cache
+fanout16 = []  # Compile-time E7 sensitivity: k = 16
+fanout64 = []  # Compile-time E7 sensitivity: k = 64

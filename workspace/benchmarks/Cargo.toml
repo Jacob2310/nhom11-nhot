@@ -80,6 +80,8 @@ d2 = ["asb-authdb/d2", "persistent-hot/d2"]
 d3 = ["asb-authdb/d3", "persistent-hot/d3"]
 d4 = ["asb-authdb/d4", "persistent-hot/d4"]
 nhot-full = ["d1", "d2", "d3", "d4"]
+fanout16 = ["asb-authdb/fanout16", "persistent-hot/fanout16"]
+fanout64 = ["asb-authdb/fanout64", "persistent-hot/fanout64"]
 
 [[bin]]
 name = "lvmt_trace_setup"

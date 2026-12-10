@@ -348,7 +348,7 @@ impl<H: Hasher> HOTTree<H> {
         #[cfg(feature = "d1")]
         let max_layers = full_layers.len().max(delta_layers.len());
         #[cfg(not(feature = "d1"))]
-        let max_layers = full_layers.len();
+        let _max_layers = full_layers.len();
 
         #[cfg(feature = "d1")]
         let mut full_iter = full_layers.into_iter();
@@ -473,26 +473,55 @@ impl<H: Hasher> HOTTree<H> {
         }
 
         // 1) Process D1 delta items
-        let process_delta = |(tid, delta): (u64, super::delta_arena::DeltaPendingNode)| -> LayerResult {
-            let mut node = delta.materialize();
-            let len = node.len();
-            for i in 0..len {
-                if let NodeRef::Temp(ctid) = node.children[i] {
-                    let real = resolve(ctid);
-                    debug_assert!(real.is_some(), "missing temp mapping for delta child {ctid}");
-                    if let Some(real_id) = real {
-                        node.children[i] = NodeRef::Real(real_id);
+        let process_delta = |(tid, mut delta): (u64, super::delta_arena::DeltaPendingNode)| -> LayerResult {
+            let is_full_override = delta.full_override.is_some();
+            let dirty_mask = delta.dirty_mask;
+            #[cfg(feature = "d2")]
+            let base_cmr_opt = delta.base_cmr.clone();
+            #[cfg(feature = "d3")]
+            let base_chain_len = delta.base_chain_len;
+            #[cfg(feature = "d3")]
+            let base_arc_for_d3 = if !is_full_override {
+                Some(Arc::clone(&delta.base))
+            } else {
+                None
+            };
+            let base_id = delta.base_id;
+
+            let node = if !is_full_override {
+                for e in delta.iter_entries_mut() {
+                    if let NodeRef::Temp(ctid) = e.child {
+                        let real = resolve(ctid);
+                        debug_assert!(real.is_some(), "missing temp mapping for delta child {ctid}");
+                        if let Some(real_id) = real {
+                            e.child = NodeRef::Real(real_id);
+                        }
                     }
                 }
-            }
+                delta.into_materialized()
+            } else {
+                let mut node = delta.into_materialized();
+                let len = node.len();
+                for i in 0..len {
+                    if let NodeRef::Temp(ctid) = node.children[i] {
+                        let real = resolve(ctid);
+                        debug_assert!(real.is_some(), "missing temp mapping for delta child {ctid}");
+                        if let Some(real_id) = real {
+                            node.children[i] = NodeRef::Real(real_id);
+                        }
+                    }
+                }
+                node
+            };
+            let len = node.len();
 
             #[cfg(feature = "d2")]
             let (content_hash, cmr_out) = {
-                if delta.full_override.is_none() {
-                    if let Some(ref base_cmr) = delta.base_cmr {
+                if !is_full_override {
+                    if let Some(ref base_cmr) = base_cmr_opt {
                         if base_cmr.leaves_len == len {
                             let mut cmr = (**base_cmr).clone();
-                            let (cmr_root, _) = cmr.update_incremental::<H>(&node, delta.dirty_mask);
+                            let (cmr_root, _) = cmr.update_incremental::<H>(&node, dirty_mask);
                             let ch = super::cmr_incr::compute_content_hash_with_cmr::<H>(&node, &cmr_root);
                             (ch, Some(Arc::new(cmr)))
                         } else {
@@ -519,7 +548,7 @@ impl<H: Hasher> HOTTree<H> {
             #[cfg(not(feature = "d3"))]
             let (bytes, cost_b) = {
                 let b = node.to_bytes().expect("node ser");
-                let cb = if delta.full_override.is_none() {
+                let cb = if !is_full_override {
                     crate::cost_counters::d1_dirty_node_bytes(len)
                 } else {
                     crate::cost_counters::mhot_dirty_node_bytes(len)
@@ -529,23 +558,39 @@ impl<H: Hasher> HOTTree<H> {
 
             #[cfg(feature = "d3")]
             let (bytes, cost_b, new_chain, need_cons) = {
-                let next_chain = delta.base_chain_len.saturating_add(1);
+                let next_chain = base_chain_len.saturating_add(1);
                 if next_chain >= chain_l && inline_cons {
                     let full_b = super::delta_store::encode_full_node(&node).expect("full encode");
-                    let (_, e_cnt) = super::delta_store::StoredDeltaRecord::build(
-                        delta.base_id,
-                        next_chain,
-                        Some(&delta.base),
-                        &node,
-                    );
+                    let e_cnt = if !is_full_override {
+                        (dirty_mask.count_ones() as usize).max(1)
+                    } else {
+                        let (_, ec) = super::delta_store::StoredDeltaRecord::build(
+                            base_id,
+                            next_chain,
+                            None,
+                            &node,
+                        );
+                        ec
+                    };
                     let cb = crate::cost_counters::nhot_delta_commit_bytes(e_cnt)
                         + crate::cost_counters::nhot_consolidation_bytes(len);
                     (full_b, cb, 0u16, false)
+                } else if let Some(ref base_arc) = base_arc_for_d3 {
+                    let (enc_bytes, e_cnt) = super::delta_store::StoredDeltaRecord::encode_direct_from_mask(
+                        base_id,
+                        next_chain,
+                        base_arc,
+                        &node,
+                        dirty_mask,
+                    );
+                    let need_c = next_chain >= chain_l;
+                    let cb = crate::cost_counters::nhot_delta_commit_bytes(e_cnt);
+                    (enc_bytes, cb, next_chain, need_c)
                 } else {
                     let (rec, e_cnt) = super::delta_store::StoredDeltaRecord::build(
-                        delta.base_id,
+                        base_id,
                         next_chain,
-                        Some(&delta.base),
+                        None,
                         &node,
                     );
                     let need_c = next_chain >= chain_l;
