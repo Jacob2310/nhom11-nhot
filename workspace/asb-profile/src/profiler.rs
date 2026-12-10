@@ -135,6 +135,15 @@ pub fn profile_commit_closure<F: FnOnce()>(
         // Classify from innermost frame outward (leaf-most operation takes precedence)
         let mut bucket = "other";
         'outer: for name in &stack_names {
+            if name.starts_with("rocksdb::")
+                || name.starts_with("std::")
+                || name.contains("rocksdb")
+                || *name == "pread64"
+                || *name == "__write"
+                || *name == "__read"
+            {
+                break 'outer;
+            }
             if name.contains("keccak")
                 || name.contains("Keccak")
                 || name.contains("compute_content_hash")
@@ -158,6 +167,7 @@ pub fn profile_commit_closure<F: FnOnce()>(
             }
             if name.contains("simd_search")
                 || name.contains("PersistentHOTNode::search")
+                || name.contains("HOTNode::search")
                 || name.contains("find_first_differing_bit")
             {
                 bucket = "search";
@@ -167,10 +177,11 @@ pub fn profile_commit_closure<F: FnOnce()>(
                 || name.contains("Clone")
                 || name.contains("memcpy")
                 || name.contains("memmove")
+                || name.contains("copy_nonoverlapping")
                 || name.contains("drain_pending")
                 || name.contains("to_bytes")
                 || name.contains("bincode")
-                || name.contains("alloc")
+                || name.contains("alloc::alloc")
             {
                 bucket = "clone";
                 break 'outer;

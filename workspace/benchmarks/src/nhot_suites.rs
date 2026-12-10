@@ -317,9 +317,11 @@ pub fn run_e2_profile(args: &[String]) {
     let mut cs_max_mixed = 0u64;
     let mut rep_rows = Vec::new();
 
-    for rep in 1..=repeats {
+    for rep in 0..=repeats {
         clone_rocksdb_checkpoint(&ckpt_dir, &work_dir);
-        drop_os_page_cache();
+        if rep == 0 {
+            drop_os_page_cache();
+        }
         let (num_keys, base_ver, root_id) = load_hot_checkpoint_meta(&ckpt_dir);
         let db = open_rocksdb(&work_dir, cache_mb);
         let kv: Arc<dyn KeyValueDB> = Arc::clone(&db) as Arc<dyn KeyValueDB>;
@@ -330,20 +332,23 @@ pub fn run_e2_profile(args: &[String]) {
         tree.cost_metrics.enabled.store(true, Ordering::Relaxed);
         tree.cost_metrics.reset();
 
-        let mut prng: u64 = 0xE2E2_0000u64 ^ (rep as u64);
-        let total = warmup + commits;
+        let mut prng: u64 = 0xE2E2_0000u64;
+        let total = if rep == 0 { warmup } else { warmup + commits };
         let mut batches = Vec::with_capacity(total);
         for u_idx in 0..total {
             let tag = ((rep * 17 + u_idx + 1) & 0xfe) as u8 | 1;
             batches.push(gen_uniform_writes(&mut prng, num_keys, ATTACK_WRITES_DEFAULT, &prefix16, tag));
         }
 
-        // 10 warmup commits
+        // Warmup commits (rep == 0 is throwaway process/Rayon/allocator pre-warm)
         for u_idx in 0..warmup {
             for (k, v) in &batches[u_idx] {
                 tree.insert(k, v.to_vec()).unwrap();
             }
             tree.commit(base_ver + u_idx as u64).unwrap();
+        }
+        if rep == 0 {
+            continue;
         }
         tree.cost_metrics.reset();
 
