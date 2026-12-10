@@ -442,12 +442,14 @@ struct SimNode {
 fn snapshot_tree_nodes(
     tree: &HOTTree<Keccak256Hasher>,
     root_id: &NodeId,
-    fetch_k_minus_1_leaves: bool,
-) -> (Vec<SimNode>, [u64; 16]) {
+    fetch_leaves: bool,
+    mine_slots: usize,
+) -> (Vec<SimNode>, [u64; 16], [usize; MAX_FANOUT + 1], usize) {
     let mut id_to_idx: HashMap<NodeId, u32> = HashMap::new();
     let mut sim_nodes: Vec<SimNode> = Vec::new();
     let mut queue: Vec<(NodeId, u32)> = Vec::new();
     let mut level_counts = [0u64; 16];
+    let mut bottom_m_counts = [0usize; MAX_FANOUT + 1];
 
     id_to_idx.insert(*root_id, 0);
     queue.push((*root_id, u32::MAX));
@@ -464,12 +466,10 @@ fn snapshot_tree_nodes(
         level_counts[h_idx] += 1;
 
         let len = arc_node.len();
+        if arc_node.height == 1 {
+            bottom_m_counts[len.min(MAX_FANOUT)] += 1;
+        }
         let mut child_sim_idx = [u32::MAX; MAX_FANOUT];
-        let mut sample_leaf_keys = [[0u8; 32]; MAX_FANOUT];
-        let mut has_sample_leaf = [false; MAX_FANOUT];
-
-        let want_leaves =
-            fetch_k_minus_1_leaves && arc_node.height == 1 && len == MAX_FANOUT - 1;
 
         for i in 0..len {
             if let NodeRef::Real(cid) = arc_node.children[i] {
@@ -483,11 +483,6 @@ fn snapshot_tree_nodes(
                         idx
                     };
                     child_sim_idx[i] = c_idx;
-                } else if want_leaves {
-                    if let Ok(Some(leaf)) = tree.get_leaf(&cid) {
-                        sample_leaf_keys[i] = leaf.key;
-                        has_sample_leaf[i] = true;
-                    }
                 }
             }
         }
@@ -496,11 +491,50 @@ fn snapshot_tree_nodes(
             node: (*arc_node).clone(),
             parent_idx,
             child_sim_idx,
-            sample_leaf_keys,
-            has_sample_leaf,
+            sample_leaf_keys: [[0u8; 32]; MAX_FANOUT],
+            has_sample_leaf: [false; MAX_FANOUT],
         });
     }
-    (sim_nodes, level_counts)
+
+    let mut leaf_min_m = MAX_FANOUT - 1;
+    if fetch_leaves && mine_slots > 0 && bottom_m_counts[MAX_FANOUT - 1] < mine_slots {
+        let mut avail = 0usize;
+        for m in (2..=MAX_FANOUT - 1).rev() {
+            avail += bottom_m_counts[m];
+            leaf_min_m = m;
+            if avail >= (mine_slots * 2).max(mine_slots + 2048) {
+                break;
+            }
+        }
+        println!(
+            "[E1 Walk] bottom nodes at m={}: {} (< {}); lowering leaf fetch/mining threshold to m>={} ({} nodes)",
+            MAX_FANOUT - 1,
+            bottom_m_counts[MAX_FANOUT - 1],
+            mine_slots,
+            leaf_min_m,
+            avail
+        );
+    }
+
+    if fetch_leaves {
+        for sn in &mut sim_nodes {
+            let len = sn.node.len();
+            if sn.node.height == 1 && len >= leaf_min_m && len < MAX_FANOUT {
+                for i in 0..len {
+                    if let NodeRef::Real(cid) = sn.node.children[i] {
+                        if !cid.is_internal() {
+                            if let Ok(Some(leaf)) = tree.get_leaf(&cid) {
+                                sn.sample_leaf_keys[i] = leaf.key;
+                                sn.has_sample_leaf[i] = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    (sim_nodes, level_counts, bottom_m_counts, leaf_min_m)
 }
 
 #[derive(Clone, Copy)]
@@ -509,6 +543,7 @@ struct CandidateMatch {
     key: [u8; 32],
     l1: u32,
     l2: u32,
+    bottom_m: u8,
     is_normal_insert: bool,
     fills_bottom_without_split: bool,
 }
@@ -520,6 +555,7 @@ fn eval_candidate(
     init_code_hash: &[u8; 32],
     token_prefix16: &[u8; 16],
     salt: u64,
+    min_m: usize,
 ) -> Option<CandidateMatch> {
     let addr = create2_address(factory, salt, init_code_hash);
     let key = compose_account_slot_key(token_prefix16, &addr, 3);
@@ -529,7 +565,12 @@ fn eval_candidate(
         let res = sn.node.search(&key);
         let child_idx = sn.child_sim_idx[res.index];
         if child_idx == u32::MAX {
-            if sn.node.height == 1 && sn.node.len() == MAX_FANOUT - 1 && sn.has_sample_leaf[res.index] {
+            let len = sn.node.len();
+            if sn.node.height == 1
+                && len >= min_m
+                && len < MAX_FANOUT
+                && sn.has_sample_leaf[res.index]
+            {
                 let existing = &sn.sample_leaf_keys[res.index];
                 if let Some(diff_bit) = find_first_differing_bit(existing, &key) {
                     let new_bit = extract_bit(&key, diff_bit);
@@ -542,6 +583,7 @@ fn eval_candidate(
                             key,
                             l1: cur_idx as u32,
                             l2: sn.parent_idx,
+                            bottom_m: len as u8,
                             is_normal_insert: is_normal,
                             fills_bottom_without_split: fills_any,
                         });
@@ -624,7 +666,8 @@ fn run_e1_walk(args: &[String]) {
         root_id.height(),
         want_leaves
     );
-    let (sim, level_counts) = snapshot_tree_nodes(&tree, &root_id, want_leaves);
+    let (sim, level_counts, bottom_m_counts, leaf_min_m) =
+        snapshot_tree_nodes(&tree, &root_id, want_leaves, mine_slots);
 
     let mut sum_m = 0u64;
     let mut bottom_total = 0u64;
@@ -673,9 +716,14 @@ fn run_e1_walk(args: &[String]) {
         let (strict_hits, any_hits): (u64, u64) = (0..pi_samples)
             .into_par_iter()
             .map(|salt| {
-                if let Some(m) =
-                    eval_candidate(&sim, &factory_addr, &init_code_hash, &prefix16, salt + 1)
-                {
+                if let Some(m) = eval_candidate(
+                    &sim,
+                    &factory_addr,
+                    &init_code_hash,
+                    &prefix16,
+                    salt + 1,
+                    MAX_FANOUT - 1,
+                ) {
                     (
                         u64::from(m.is_normal_insert),
                         u64::from(m.fills_bottom_without_split),
@@ -690,9 +738,14 @@ fn run_e1_walk(args: &[String]) {
             let mut s = 0u64;
             let mut a = 0u64;
             for salt in 0..pi_samples {
-                if let Some(m) =
-                    eval_candidate(&sim, &factory_addr, &init_code_hash, &prefix16, salt + 1)
-                {
+                if let Some(m) = eval_candidate(
+                    &sim,
+                    &factory_addr,
+                    &init_code_hash,
+                    &prefix16,
+                    salt + 1,
+                    MAX_FANOUT - 1,
+                ) {
                     s += u64::from(m.is_normal_insert);
                     a += u64::from(m.fills_bottom_without_split);
                 }
@@ -731,37 +784,141 @@ fn run_e1_walk(args: &[String]) {
 
         let batch = 250_000u64;
         let mut cursor = 10_000_000u64;
-        while accepted.len() < mine_slots && cursor < 500_000_000 {
-            #[cfg(feature = "parallel-commit")]
-            let cands: Vec<CandidateMatch> = (cursor..cursor + batch)
-                .into_par_iter()
-                .filter_map(|salt| {
-                    eval_candidate(&sim, &factory_addr, &init_code_hash, &prefix16, salt)
+        if bottom_m_counts[MAX_FANOUT - 1] >= mine_slots {
+            while accepted.len() < mine_slots && cursor < 500_000_000 {
+                #[cfg(feature = "parallel-commit")]
+                let cands: Vec<CandidateMatch> = (cursor..cursor + batch)
+                    .into_par_iter()
+                    .filter_map(|salt| {
+                        eval_candidate(
+                            &sim,
+                            &factory_addr,
+                            &init_code_hash,
+                            &prefix16,
+                            salt,
+                            MAX_FANOUT - 1,
+                        )
                         .filter(|m| m.is_normal_insert)
-                })
-                .collect();
-            #[cfg(not(feature = "parallel-commit"))]
-            let cands: Vec<CandidateMatch> = (cursor..cursor + batch)
-                .filter_map(|salt| {
-                    eval_candidate(&sim, &factory_addr, &init_code_hash, &prefix16, salt)
+                    })
+                    .collect();
+                #[cfg(not(feature = "parallel-commit"))]
+                let cands: Vec<CandidateMatch> = (cursor..cursor + batch)
+                    .filter_map(|salt| {
+                        eval_candidate(
+                            &sim,
+                            &factory_addr,
+                            &init_code_hash,
+                            &prefix16,
+                            salt,
+                            MAX_FANOUT - 1,
+                        )
                         .filter(|m| m.is_normal_insert)
-                })
-                .collect();
+                    })
+                    .collect();
 
-            for m in cands {
-                let l2_cur = l2_counts.get(&m.l2).copied().unwrap_or(0);
-                if !used_l1.contains(&m.l1) && (m.l2 == u32::MAX || l2_cur < max_per_l2) {
-                    used_l1.insert(m.l1);
-                    if m.l2 != u32::MAX {
-                        l2_counts.insert(m.l2, l2_cur + 1);
-                    }
-                    accepted.push((m.salt, m.key, m.l1, m.l2));
-                    if accepted.len() >= mine_slots {
-                        break;
+                for m in cands {
+                    let l2_cur = l2_counts.get(&m.l2).copied().unwrap_or(0);
+                    if !used_l1.contains(&m.l1) && (m.l2 == u32::MAX || l2_cur < max_per_l2) {
+                        used_l1.insert(m.l1);
+                        if m.l2 != u32::MAX {
+                            l2_counts.insert(m.l2, l2_cur + 1);
+                        }
+                        accepted.push((m.salt, m.key, m.l1, m.l2));
+                        if accepted.len() >= mine_slots {
+                            break;
+                        }
                     }
                 }
+                cursor += batch;
             }
-            cursor += batch;
+        } else {
+            let mut best_by_l1: HashMap<u32, CandidateMatch> =
+                HashMap::with_capacity(mine_slots * 3);
+            while (cursor < 20_000_000 || best_by_l1.len() < mine_slots + 1024)
+                && cursor < 200_000_000
+            {
+                #[cfg(feature = "parallel-commit")]
+                let cands: Vec<CandidateMatch> = (cursor..cursor + batch)
+                    .into_par_iter()
+                    .filter_map(|salt| {
+                        eval_candidate(
+                            &sim,
+                            &factory_addr,
+                            &init_code_hash,
+                            &prefix16,
+                            salt,
+                            leaf_min_m,
+                        )
+                        .filter(|m| m.is_normal_insert)
+                    })
+                    .collect();
+                #[cfg(not(feature = "parallel-commit"))]
+                let cands: Vec<CandidateMatch> = (cursor..cursor + batch)
+                    .filter_map(|salt| {
+                        eval_candidate(
+                            &sim,
+                            &factory_addr,
+                            &init_code_hash,
+                            &prefix16,
+                            salt,
+                            leaf_min_m,
+                        )
+                        .filter(|m| m.is_normal_insert)
+                    })
+                    .collect();
+
+                for m in cands {
+                    best_by_l1.entry(m.l1).or_insert(m);
+                }
+                cursor += batch;
+            }
+
+            let mut pool: Vec<CandidateMatch> = best_by_l1.into_values().collect();
+            pool.sort_by_key(|m| (std::cmp::Reverse(m.bottom_m), m.salt));
+
+            let mut picked_m_sum = 0u64;
+            let mut picked_min_m = MAX_FANOUT as u8;
+            let mut picked_max_m = 0u8;
+            let mut cap_l2 = max_per_l2;
+            while accepted.len() < mine_slots && cap_l2 <= mine_slots {
+                let mut added_any = false;
+                for m in &pool {
+                    if used_l1.contains(&m.l1) {
+                        continue;
+                    }
+                    let l2_cur = l2_counts.get(&m.l2).copied().unwrap_or(0);
+                    if m.l2 == u32::MAX || l2_cur < cap_l2 {
+                        used_l1.insert(m.l1);
+                        if m.l2 != u32::MAX {
+                            l2_counts.insert(m.l2, l2_cur + 1);
+                        }
+                        accepted.push((m.salt, m.key, m.l1, m.l2));
+                        picked_m_sum += m.bottom_m as u64;
+                        picked_min_m = picked_min_m.min(m.bottom_m);
+                        picked_max_m = picked_max_m.max(m.bottom_m);
+                        added_any = true;
+                        if accepted.len() >= mine_slots {
+                            break;
+                        }
+                    }
+                }
+                if !added_any && accepted.len() < mine_slots {
+                    cap_l2 += 1;
+                } else {
+                    cap_l2 += 1;
+                }
+            }
+            let mean_m = picked_m_sum as f64 / accepted.len().max(1) as f64;
+            println!(
+                "[E1 Walk] Greedy-m mining: count(m=k-1)={}, leaf_min_m={}, selected_m_range=[{}..{}], selected_mean_m={:.2}, unique_L1={}, unique_L2={}",
+                bottom_m_counts[MAX_FANOUT - 1],
+                leaf_min_m,
+                picked_min_m,
+                picked_max_m,
+                mean_m,
+                used_l1.len(),
+                l2_counts.len()
+            );
         }
 
         assert_eq!(

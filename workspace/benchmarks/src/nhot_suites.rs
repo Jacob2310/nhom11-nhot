@@ -236,7 +236,7 @@ pub fn run_e3_simrate(args: &[String]) {
     tree.root_id = Some(root_id);
     tree.version = ver;
 
-    let (sim, _) = snapshot_tree_nodes(&tree, &root_id, true);
+    let (sim, _, _, _) = snapshot_tree_nodes(&tree, &root_id, true, 0);
     let prefix16 = weth_prefix16();
     let factory_addr: [u8; 20] = [0xAA; 20];
     let init_code_hash: [u8; 32] = Keccak256Hasher::hash(b"nhot_e3_holder_init");
@@ -249,7 +249,7 @@ pub fn run_e3_simrate(args: &[String]) {
         let hits: u64 = (base_salt..base_salt + samples_per_run)
             .into_par_iter()
             .map(|salt| {
-                if eval_candidate(&sim, &factory_addr, &init_code_hash, &prefix16, salt).is_some() {
+                if eval_candidate(&sim, &factory_addr, &init_code_hash, &prefix16, salt, MAX_FANOUT - 1).is_some() {
                     1u64
                 } else {
                     0u64
@@ -258,7 +258,7 @@ pub fn run_e3_simrate(args: &[String]) {
             .sum();
         #[cfg(not(feature = "parallel-commit"))]
         let hits: u64 = (base_salt..base_salt + samples_per_run)
-            .map(|salt| if eval_candidate(&sim, &factory_addr, &init_code_hash, &prefix16, salt).is_some() { 1u64 } else { 0u64 })
+            .map(|salt| if eval_candidate(&sim, &factory_addr, &init_code_hash, &prefix16, salt, MAX_FANOUT - 1).is_some() { 1u64 } else { 0u64 })
             .sum();
         let dt = t0.elapsed().as_secs_f64();
         let rate_m = (samples_per_run as f64) / 1_000_000.0 / dt;
