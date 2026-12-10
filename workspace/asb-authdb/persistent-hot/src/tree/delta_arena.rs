@@ -142,6 +142,11 @@ impl DeltaPendingNode {
     }
 
     #[inline]
+    pub fn effective_height(&self) -> u8 {
+        self.full_override.as_ref().map_or(self.height, |f| f.height)
+    }
+
+    #[inline]
     pub fn materialize(&self) -> PersistentHOTNode {
         if let Some(ref full) = self.full_override {
             return full.clone();

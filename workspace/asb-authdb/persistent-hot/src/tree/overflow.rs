@@ -36,7 +36,7 @@ impl<H: Hasher> HOTTree<H> {
             let (parent_height, parent_is_full) = {
                 let handle = self.fetch_node_for_search(&node_ref)?;
                 let node = handle.node();
-                (node.height, node.is_full())
+                (handle.height(), node.is_full())
             };
 
             if parent_height > bi_node.height {
@@ -91,11 +91,18 @@ impl<H: Hasher> HOTTree<H> {
             } else {
                 // ===== Parent Pull Up =====
                 if parent_is_full {
-                    // Overflow: use scope isolation to avoid Temp node clone
-                    let split_result = {
-                        let handle = self.fetch_node_for_search(&node_ref)?;
-                        let node = handle.node();
-                        node.split_with_binode(child_index, bi_node)
+                    // Overflow: materialize pending delta if needed so updated children/height are preserved
+                    let split_result = match node_ref {
+                        #[cfg(feature = "d1")]
+                        NodeRef::Temp(tid) if self.is_temp_delta(tid) => {
+                            let mat = self.fetch_node_for_insert(&node_ref)?;
+                            mat.split_with_binode(child_index, bi_node)
+                        }
+                        _ => {
+                            let handle = self.fetch_node_for_search(&node_ref)?;
+                            let node = handle.node();
+                            node.split_with_binode(child_index, bi_node)
+                        }
                     };
                     // Scope ends, borrow released
 
@@ -216,10 +223,7 @@ impl<H: Hasher> HOTTree<H> {
     ) -> Result<()> {
         // ===== Scope isolation: get necessary info within immutable borrow scope =====
         // For Temp nodes, avoid clone; for Real nodes, Arc clone has minimal overhead
-        let (first_bit, node_height, subtree_leaf_count, split_result) = {
-            let handle = self.fetch_node_for_search(&current_ref)?;
-            let node = handle.node();
-
+        let compute = |node: &crate::node::PersistentHOTNode, eff_height: u8| {
             let first_bit = node
                 .first_discriminative_bit()
                 .expect("Cannot overflow insert into node with span=0");
@@ -238,7 +242,7 @@ impl<H: Hasher> HOTTree<H> {
 
             if insert_info.discriminative_bit < first_bit {
                 // Directly create BiNode, no split needed
-                (first_bit, node.height, subtree_leaf_count, None)
+                (first_bit, eff_height, subtree_leaf_count, None)
             } else {
                 // split_with_insert completes both split and insert simultaneously
                 // new_child is a leaf, leaf_count = 1
@@ -251,7 +255,21 @@ impl<H: Hasher> HOTTree<H> {
                     leaf_ref,
                     1, // new_child is a leaf
                 );
-                (first_bit, node.height, subtree_leaf_count, Some(split))
+                (first_bit, eff_height, subtree_leaf_count, Some(split))
+            }
+        };
+
+        let (first_bit, node_height, subtree_leaf_count, split_result) = match current_ref {
+            #[cfg(feature = "d1")]
+            NodeRef::Temp(tid) if self.is_temp_delta(tid) => {
+                let mat = self.fetch_node_for_insert(&current_ref)?;
+                let h = mat.height;
+                compute(&mat, h)
+            }
+            _ => {
+                let handle = self.fetch_node_for_search(&current_ref)?;
+                let node = handle.node();
+                compute(node, handle.height())
             }
         };
         // ===== Scope ends, immutable borrow released, can now use &mut self =====

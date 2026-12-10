@@ -44,6 +44,16 @@ impl<'a> NodeHandle<'a> {
             NodeHandle::TempDelta(d) => d.child(index),
         }
     }
+
+    #[inline]
+    pub(super) fn height(&self) -> u8 {
+        match self {
+            NodeHandle::Temp(node) => node.height,
+            NodeHandle::Real(arc) => arc.height,
+            #[cfg(feature = "d1")]
+            NodeHandle::TempDelta(d) => d.effective_height(),
+        }
+    }
 }
 
 impl<H: Hasher> HOTTree<H> {

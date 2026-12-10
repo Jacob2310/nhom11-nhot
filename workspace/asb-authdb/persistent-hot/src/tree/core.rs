@@ -1097,7 +1097,7 @@ impl<H: Hasher> HOTTree<H> {
             return self
                 .pending_deltas
                 .get((tid & !DELTA_FLAG) as usize)
-                .map(|d| d.height);
+                .map(|d| d.effective_height());
         }
         self.pending_nodes.get(tid as usize).map(|n| n.height)
     }
@@ -1136,6 +1136,14 @@ impl<H: Hasher> HOTTree<H> {
     #[inline]
     pub fn update_pending_node(&mut self, tid: u64, node: PersistentHOTNode) {
         debug_assert!((tid & LEAF_FLAG) == 0, "TempId has LEAF_FLAG");
+        #[cfg(feature = "d1")]
+        if (tid & DELTA_FLAG) != 0 {
+            if let Some(d) = self.pending_deltas.get_mut((tid & !DELTA_FLAG) as usize) {
+                d.height = node.height;
+                d.full_override = Some(node);
+            }
+            return;
+        }
         self.pending_nodes.insert(tid as usize, node);
     }
 

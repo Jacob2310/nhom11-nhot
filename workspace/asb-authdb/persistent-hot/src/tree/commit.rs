@@ -402,15 +402,16 @@ impl<H: Hasher> HOTTree<H> {
         let mut height_counts: [usize; 64] = [0; 64];
         let mut max_height = 0u8;
         for d in pending_deltas.values() {
-            let h = d.height as usize;
+            let eff_h = d.effective_height();
+            let h = eff_h as usize;
             height_counts[h] += 1;
-            max_height = max_height.max(d.height);
+            max_height = max_height.max(eff_h);
         }
         let mut layers: Vec<Vec<(u64, super::delta_arena::DeltaPendingNode)>> = (0..=max_height as usize)
             .map(|h| Vec::with_capacity(height_counts[h]))
             .collect();
         for (index, d) in pending_deltas.drain() {
-            let h = d.height as usize;
+            let h = d.effective_height() as usize;
             layers[h].push((crate::node::DELTA_FLAG | (index as u64), d));
         }
         layers
