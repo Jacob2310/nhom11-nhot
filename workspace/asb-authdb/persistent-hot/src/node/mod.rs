@@ -16,6 +16,6 @@ pub use self::core::PersistentHOTNode;
 pub use split::SplitChild;
 pub use types::{
     bincode_config, make_raw_id, BiNode, InsertInformation, LeafData, NodeId, NodeRef,
-    SearchResult, INVALID_TEMP_ID, LEAF_FLAG, NODE_ID_SIZE,
+    SearchResult, DELTA_FLAG, INVALID_TEMP_ID, LEAF_FLAG, NODE_ID_SIZE,
 };
 pub use utils::{extract_bit, find_first_differing_bit};

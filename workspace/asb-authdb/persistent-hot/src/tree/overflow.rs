@@ -24,6 +24,7 @@ impl<H: Hasher> HOTTree<H> {
         stack: &mut Vec<InsertStackEntry>,
         bi_node: &mut BiNode,
     ) -> Result<()> {
+        self.cost_metrics.record_changed_entries(2);
         while let Some(parent_entry) = stack.pop() {
             let InsertStackEntry {
                 node_ref,
@@ -131,6 +132,7 @@ impl<H: Hasher> HOTTree<H> {
                                     true,
                                 )
                             };
+                            self.cost_metrics.record_changed_entries(3);
                             // Calculate insert_pos: since new_bit_value = true,
                             // insert_pos = first_index + number_entries
                             let insert_pos = insert_info.first_index_in_affected_subtree

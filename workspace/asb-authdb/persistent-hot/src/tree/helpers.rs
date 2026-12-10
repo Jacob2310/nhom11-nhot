@@ -30,9 +30,9 @@ impl<H: Hasher> HOTTree<H> {
                 if self.is_temp_leaf(*tid) {
                     return Ok(0);
                 }
-                // Then check pending_nodes (internal nodes)
-                let node = self.get_pending_node(*tid).ok_or(StoreError::NotFound)?;
-                Ok(node.height)
+                // Then check pending_nodes / pending_deltas (internal nodes)
+                let h = self.pending_height(*tid).ok_or(StoreError::NotFound)?;
+                Ok(h)
             }
         }
     }
@@ -108,29 +108,44 @@ impl<H: Hasher> HOTTree<H> {
         leaf_count_delta: i32,
     ) -> Result<()> {
         for entry in stack.into_iter().rev() {
-            // Ensure parent node is in pending_nodes
-            let parent_tid = self.ensure_pending(&entry.node_ref)?;
-
             // Get child height first (avoid borrow conflict)
             let child_height = match child_ref {
                 NodeRef::Temp(ctid) => {
-                    // First check if it's a leaf (leaf height = 0)
                     if self.is_temp_leaf(ctid) {
                         Some(0)
                     } else {
-                        self.get_pending_node(ctid).map(|n| n.height)
+                        self.pending_height(ctid)
                     }
                 }
                 NodeRef::Real(ref node_id) => {
-                    // Get height from storage (not from NodeId)
                     if node_id.is_leaf() {
                         Some(0)
                     } else {
-                        // Internal node: read height from storage
                         self.get_node(node_id).ok().flatten().map(|n| n.height)
                     }
                 }
             };
+
+            #[cfg(feature = "d1")]
+            let parent_tid = self.ensure_pending_delta(&entry.node_ref)?;
+            #[cfg(not(feature = "d1"))]
+            let parent_tid = self.ensure_pending(&entry.node_ref)?;
+
+            self.cost_metrics.record_changed_entries(1);
+
+            #[cfg(feature = "d1")]
+            if self.is_temp_delta(parent_tid) {
+                let delta_mut = self.get_pending_delta_mut(parent_tid).unwrap();
+                let new_lc = if leaf_count_delta != 0 {
+                    let old_count = delta_mut.child_leaf_count(entry.child_index) as i32;
+                    Some((old_count + leaf_count_delta).max(0) as u32)
+                } else {
+                    None
+                };
+                delta_mut.set_child(entry.child_index, child_ref, new_lc, child_height);
+                child_ref = NodeRef::Temp(parent_tid);
+                continue;
+            }
 
             // Update parent node's child reference and child_leaf_count
             let parent = self.get_pending_node_mut(parent_tid).unwrap();

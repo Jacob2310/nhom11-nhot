@@ -27,6 +27,9 @@ use persistent_hot::tree::{CommitCachePolicy, HOTTree, HashingMode};
 use rayon::prelude::*;
 use trie_db::{NodeCodec, TrieMut};
 
+#[path = "../nhot_suites.rs"]
+mod nhot_suites;
+
 const MAX_FANOUT: usize = 32;
 const UNIT_GAS_DEFAULT: u64 = 60_000_000;
 const ATTACK_GAS_PER_WRITE: u64 = 7_750;
@@ -1498,6 +1501,18 @@ fn main() {
         "prepare-attack" => run_prepare_attack(&args[2..]),
         "run-e4" => run_e4(&args[2..]),
         "run-linearity" => run_linearity(&args[2..]),
+        "e3-simrate" => nhot_suites::run_e3_simrate(&args[2..]),
+        "e2-profile" => nhot_suites::run_e2_profile(&args[2..]),
+        "verify-equiv" => nhot_suites::run_verify_equiv(&args[2..]),
+        "run-hot-only" => nhot_suites::run_hot_only(&args[2..]),
+        "run-mpt-trace" => nhot_suites::run_mpt_trace(&args[2..]),
+        "run-throughput" => nhot_suites::run_throughput(&args[2..]),
+        "run-storm" => nhot_suites::run_storm(&args[2..]),
+        "build-trace-ckpts" => nhot_suites::run_build_trace_ckpts(&args[2..]),
+        "run-stillfull" => nhot_suites::run_stillfull(&args[2..]),
+        "run-fig5" => nhot_suites::run_fig5(&args[2..]),
+        "run-e7-l" => nhot_suites::run_e7_l(&args[2..]),
+        "run-e7-misc" => nhot_suites::run_e7_misc(&args[2..]),
         other => {
             eprintln!("Unknown subcommand: {}", other);
             std::process::exit(1);

@@ -45,7 +45,8 @@ pub use key_distribution::{KeyDistribution, generate_keys};
 
 // hash.rs exports
 pub use cost_counters::{
-    mhot_dirty_node_bytes, payload_node_bytes, CommitCostMetrics, CommitCostSnapshot,
+    d1_dirty_node_bytes, mhot_dirty_node_bytes, nhot_consolidation_bytes, nhot_delta_commit_bytes,
+    payload_node_bytes, CommitCostMetrics, CommitCostSnapshot, DELTA0_BYTES, DELTA1_BYTES,
 };
 pub use hash::{
     keccak_perms_for_len, reset_keccak_perms, set_keccak_perm_counting, take_keccak_perms,

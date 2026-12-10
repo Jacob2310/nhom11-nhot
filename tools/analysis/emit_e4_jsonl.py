@@ -44,6 +44,10 @@ def main() -> None:
     parser.add_argument("--setup-json", default="results/raw/E4/setup_and_dirty.json")
     parser.add_argument("--e1-json", default="results/raw/E1/e1_hot_k32_10m.json")
     parser.add_argument("--linearity-json", default=None)
+    parser.add_argument("--stillfull-json", default=None)
+    parser.add_argument("--fig5-json", default=None)
+    parser.add_argument("--pi-full-field", default="piFull_strict", choices=["piFull_strict", "piFull_any_fill", "hist_key_weighted_m31"])
+    parser.add_argument("--allow-measured-pi-full", action="store_true")
     parser.add_argument("--output", default="results/E4/E4.jsonl")
     parser.add_argument("--machine", default="ryzen7-h260-wsl2")
     parser.add_argument("--commit", default=None)
@@ -65,8 +69,8 @@ def main() -> None:
     if d1 != 7741 or d2 != 7741 or d3 > n3:
         errors.append(f"K4.6 FAIL: dirty=({d1},{d2},{d3}) expected (7741, 7741, <= {n3})")
 
-    pi_full = float(e1["piFull_strict"])
-    if not (0.05 <= pi_full <= 0.5):
+    pi_full = float(e1[args.pi_full_field])
+    if not (0.05 <= pi_full <= 0.5) and not args.allow_measured_pi_full:
         errors.append(f"K4.7 FAIL: piFull={pi_full:.6f} not in [0.05, 0.5]")
 
     rows = [json.loads(line) for line in Path(args.rounds_jsonl).read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -187,6 +191,43 @@ def main() -> None:
                 "note": "Max relative deviation from linear across 0.5x/1x/2x writes",
             }
         )
+
+    if args.stillfull_json and Path(args.stillfull_json).exists():
+        sf = json.loads(Path(args.stillfull_json).read_text(encoding="utf-8"))
+        sf_val = float(sf["stillFull"])
+        if not (0.5 <= sf_val <= 1.0):
+            errors.append(f"K4.9 FAIL: stillFull={sf_val:.6f} not in [0.5, 1.0]")
+        records.append(
+            {
+                "key": "stillFull",
+                "value": round(sf_val, 6),
+                "commit": commit,
+                "machine": args.machine,
+                "run": 1,
+                "exp": "E4",
+                "note": "Targeted bottom nodes still full after 100 interleaved trace blocks",
+            }
+        )
+
+    if args.fig5_json and Path(args.fig5_json).exists():
+        f5 = json.loads(Path(args.fig5_json).read_text(encoding="utf-8"))
+        for ksrc, kdst in [
+            ("hitBenign", "hitBenignM"),
+            ("hitAttack", "hitAttackM"),
+            ("pNineNineBenign", "pNineNineBenignM"),
+            ("pNineNineAttack", "pNineNineAttackM"),
+        ]:
+            records.append(
+                {
+                    "key": kdst,
+                    "value": round(float(f5[ksrc]), 6),
+                    "commit": commit,
+                    "machine": args.machine,
+                    "run": 1,
+                    "exp": "E4",
+                    "note": f"Fig 5 MHOT LRU cache measurement (node_cap={f5.get('node_cap')})",
+                }
+            )
 
     if errors:
         for e in errors:

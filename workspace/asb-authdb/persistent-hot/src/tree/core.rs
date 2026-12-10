@@ -29,10 +29,37 @@ use rustc_hash::FxHasher;
 type FxBuildHasher = BuildHasherDefault<FxHasher>;
 
 use crate::hash::{Blake3Hasher, Hasher};
-use crate::node::{LeafData, NodeId, NodeRef, PersistentHOTNode, INVALID_TEMP_ID, LEAF_FLAG};
+use crate::node::{LeafData, NodeId, NodeRef, PersistentHOTNode, DELTA_FLAG, INVALID_TEMP_ID, LEAF_FLAG};
 
 use super::arena::{PendingArena, DEFAULT_LEAF_CAPACITY, DEFAULT_NODE_CAPACITY};
 use crate::store::{Result, StoreError};
+
+/// Cached internal node slot in `node_cache` (carries optional D2 CMR cache & D3 chain metadata).
+#[derive(Clone)]
+pub struct CachedNodeSlot {
+    pub node: Arc<PersistentHOTNode>,
+    #[cfg(feature = "d2")]
+    pub cmr: Option<Arc<super::cmr_incr::CachedCmr>>,
+    #[cfg(feature = "d3")]
+    pub chain_len: u16,
+}
+
+impl CachedNodeSlot {
+    #[inline]
+    pub fn from_node(
+        node: Arc<PersistentHOTNode>,
+        #[cfg(feature = "d2")] cmr: Option<Arc<super::cmr_incr::CachedCmr>>,
+        #[cfg(feature = "d3")] chain_len: u16,
+    ) -> Self {
+        Self {
+            node,
+            #[cfg(feature = "d2")]
+            cmr,
+            #[cfg(feature = "d3")]
+            chain_len,
+        }
+    }
+}
 
 // ============================================================================
 // Conditional Compilation Helper Macros
@@ -48,11 +75,11 @@ macro_rules! cache_get {
     ($cache:expr, $key:expr) => {{
         #[cfg(not(feature = "unbounded-cache"))]
         {
-            $cache.borrow_mut().get($key).map(|v| Arc::clone(v))
+            $cache.borrow_mut().get($key).map(Clone::clone)
         }
         #[cfg(feature = "unbounded-cache")]
         {
-            $cache.borrow().get($key).map(|v| Arc::clone(v))
+            $cache.borrow().get($key).map(Clone::clone)
         }
     }};
 }
@@ -380,12 +407,13 @@ pub struct HOTTree<H: Hasher = Blake3Hasher> {
     pub db: Arc<dyn KeyValueDB>,
     /// Column family for storing nodes (type bit in NodeId distinguishes leaf/internal)
     pub col: u32,
-    /// Node cache (read cache, using RefCell to support LRU updates in &self methods)
-    /// Value type is Arc<PersistentHOTNode> to avoid deep copy
-    #[cfg(not(feature = "unbounded-cache"))]
-    pub node_cache: RefCell<LruCache<NodeId, Arc<PersistentHOTNode>, FxBuildHasher>>,
+    /// Node cache (read cache, using RefCell to support LRU / S3-FIFO updates in &self methods)
+    #[cfg(all(not(feature = "unbounded-cache"), not(feature = "d4")))]
+    pub node_cache: RefCell<LruCache<NodeId, CachedNodeSlot, FxBuildHasher>>,
+    #[cfg(all(not(feature = "unbounded-cache"), feature = "d4"))]
+    pub node_cache: RefCell<super::s3fifo::S3FifoSlabCache<NodeId, CachedNodeSlot>>,
     #[cfg(feature = "unbounded-cache")]
-    pub node_cache: RefCell<FxHashMap<NodeId, Arc<PersistentHOTNode>>>,
+    pub node_cache: RefCell<FxHashMap<NodeId, CachedNodeSlot>>,
     /// Leaf cache (read cache, using RefCell to support LRU updates in &self methods)
     /// Value type is Arc<LeafData> to avoid deep copy
     #[cfg(not(feature = "unbounded-cache"))]
@@ -398,12 +426,20 @@ pub struct HOTTree<H: Hasher = Blake3Hasher> {
     /// Current pending epoch (i.e., version for next insert)
     pub version: u64,
 
-    // ===== Deferred Hashing Support (Arena Optimization) =====
+    /// Deferred hashing support (Arena optimization)
     /// Pending internal node Arena (capacity 10k)
     ///
     /// Stores uncommitted internal nodes. Processed by height during commit.
     /// TempId encoding: index (without LEAF_FLAG)
     pub pending_nodes: PendingArena<PersistentHOTNode>,
+
+    /// D1 delta pending nodes (modification-only updates over immutable finalized bases)
+    #[cfg(feature = "d1")]
+    pub pending_deltas: PendingArena<super::delta_arena::DeltaPendingNode>,
+
+    /// Provenance metadata for full `pending_nodes` slots created from existing nodes
+    #[cfg(feature = "d1")]
+    pub pending_origins: FxHashMap<u64, super::delta_arena::PendingNodeOrigin>,
 
     /// Pending leaf node Arena (capacity 100k)
     ///
@@ -445,8 +481,16 @@ pub struct HOTTree<H: Hasher = Blake3Hasher> {
     #[cfg(feature = "node-stats")]
     pub stats: crate::stats::NodeStats,
 
-    // ===== Cost-model counters (C5, K3.1-K3.3) =====
-    pub cost_metrics: crate::cost_counters::CommitCostMetrics,
+    // ===== Cost-model counters (C5, K3.1-K3.3, E2, E5) =====
+    pub cost_metrics: Arc<crate::cost_counters::CommitCostMetrics>,
+
+    /// D3 delta-chain persistence and background FIFO consolidator
+    #[cfg(feature = "d3")]
+    pub delta_chain_l: u16,
+    #[cfg(feature = "d3")]
+    pub inline_consolidate: bool,
+    #[cfg(feature = "d3")]
+    pub consolidator: Option<super::delta_store::BackgroundConsolidator>,
 
     // ===== Async Flush Support =====
     /// Flush interval: flush once every N epochs
@@ -531,16 +575,28 @@ impl<H: Hasher> HOTTree<H> {
         col: u32,
         mode: HashingMode,
     ) -> Self {
+        let cost_metrics = Arc::new(crate::cost_counters::CommitCostMetrics::new());
+        #[cfg(feature = "d3")]
+        let consolidator = Some(super::delta_store::BackgroundConsolidator::new(
+            Arc::clone(&db),
+            col,
+            Arc::clone(&cost_metrics),
+        ));
         Self {
             mode,
             db,
             col,
-            #[cfg(not(feature = "unbounded-cache"))]
+            #[cfg(all(not(feature = "unbounded-cache"), not(feature = "d4")))]
             node_cache: {
                 // LRU cache capacity: 2GB memory budget
                 // Each internal node ~2KB → 2GB / 2KB ≈ 1M nodes
                 const NODE_CACHE_CAP: usize = 1_000_000;
                 RefCell::new(LruCache::with_hasher(NODE_CACHE_CAP, FxBuildHasher::default()))
+            },
+            #[cfg(all(not(feature = "unbounded-cache"), feature = "d4"))]
+            node_cache: {
+                const NODE_CACHE_CAP: usize = 1_000_000;
+                RefCell::new(super::s3fifo::S3FifoSlabCache::new(NODE_CACHE_CAP))
             },
             #[cfg(feature = "unbounded-cache")]
             node_cache: RefCell::new(FxHashMap::default()),
@@ -557,6 +613,10 @@ impl<H: Hasher> HOTTree<H> {
             version: 0,
             // Deferred hashing support (Arena optimization)
             pending_nodes: PendingArena::with_capacity(DEFAULT_NODE_CAPACITY),
+            #[cfg(feature = "d1")]
+            pending_deltas: PendingArena::with_capacity(DEFAULT_NODE_CAPACITY),
+            #[cfg(feature = "d1")]
+            pending_origins: FxHashMap::default(),
             pending_leaves: PendingArena::with_capacity(DEFAULT_LEAF_CAPACITY),
             real_to_temp: FxHashMap::default(),
             root_ref: None,
@@ -568,7 +628,13 @@ impl<H: Hasher> HOTTree<H> {
             // Node statistics
             #[cfg(feature = "node-stats")]
             stats: crate::stats::NodeStats::new(),
-            cost_metrics: crate::cost_counters::CommitCostMetrics::new(),
+            cost_metrics,
+            #[cfg(feature = "d3")]
+            delta_chain_l: super::delta_store::DEFAULT_CHAIN_L,
+            #[cfg(feature = "d3")]
+            inline_consolidate: false,
+            #[cfg(feature = "d3")]
+            consolidator,
             // Async Flush support
             #[cfg(feature = "async-flush")]
             flush_interval: 0, // Default: flush on every commit
@@ -691,26 +757,141 @@ impl<H: Hasher> HOTTree<H> {
 
     // ========== Node Storage Methods ==========
 
+    /// Set internal node cache capacity (used to model byte-budget differences on Fig. 5).
+    pub fn with_node_cache_cap(mut self, cap: usize) -> Self {
+        #[cfg(all(not(feature = "unbounded-cache"), not(feature = "d4")))]
+        {
+            self.node_cache = RefCell::new(LruCache::with_hasher(cap.max(16), FxBuildHasher::default()));
+        }
+        #[cfg(all(not(feature = "unbounded-cache"), feature = "d4"))]
+        {
+            self.node_cache = RefCell::new(super::s3fifo::S3FifoSlabCache::new(cap.max(16)));
+        }
+        let _ = cap;
+        self
+    }
+
+    #[cfg(feature = "d3")]
+    pub fn with_chain_limit(mut self, l: u16) -> Self {
+        self.delta_chain_l = l.max(2);
+        self
+    }
+
+    #[cfg(feature = "d3")]
+    pub fn with_inline_consolidate(mut self, inline: bool) -> Self {
+        self.inline_consolidate = inline;
+        self
+    }
+
+    #[cfg(feature = "d3")]
+    pub fn wait_consolidation(&self) {
+        if let Some(ref c) = self.consolidator {
+            c.wait_idle();
+        }
+    }
+
+    /// Fetch cached slot (node + optional D2 CMR + optional D3 chain length).
+    pub fn get_cached_slot(&self, id: &NodeId) -> Result<Option<CachedNodeSlot>> {
+        if let Some(slot) = cache_get!(self.node_cache, id) {
+            self.cost_metrics.record_cache_hit(true);
+            return Ok(Some(slot.clone()));
+        }
+        self.cost_metrics.record_cache_hit(false);
+
+        #[cfg(not(feature = "d3"))]
+        {
+            match self.db.get(self.col, id.raw_bytes()) {
+                Ok(Some(bytes)) => {
+                    let node = PersistentHOTNode::from_bytes(&bytes)
+                        .map_err(|e| StoreError::DeserializationError(e.to_string()))?;
+                    let arc_node = Arc::new(node);
+                    #[cfg(feature = "d2")]
+                    let cmr = Some(Arc::new(super::cmr_incr::CachedCmr::build::<H>(&arc_node)));
+                    let slot = CachedNodeSlot::from_node(
+                        arc_node,
+                        #[cfg(feature = "d2")]
+                        cmr,
+                    );
+                    cache_put!(self.node_cache, *id, slot.clone());
+                    Ok(Some(slot))
+                }
+                Ok(None) => Ok(None),
+                Err(e) => Err(StoreError::StorageError(e.to_string())),
+            }
+        }
+
+        #[cfg(feature = "d3")]
+        {
+            let Some(bytes) = self.db.get(self.col, id.raw_bytes()).map_err(|e| StoreError::StorageError(e.to_string()))? else {
+                return Ok(None);
+            };
+            match super::delta_store::decode_stored_node(&bytes)? {
+                super::delta_store::DecodedStoredNode::Full { node, chain_len } => {
+                    let arc_node = Arc::new(node);
+                    #[cfg(feature = "d2")]
+                    let cmr = Some(Arc::new(super::cmr_incr::CachedCmr::build::<H>(&arc_node)));
+                    let slot = CachedNodeSlot::from_node(
+                        arc_node,
+                        #[cfg(feature = "d2")]
+                        cmr,
+                        chain_len,
+                    );
+                    cache_put!(self.node_cache, *id, slot.clone());
+                    Ok(Some(slot))
+                }
+                super::delta_store::DecodedStoredNode::Delta(first_rec) => {
+                    let top_chain = first_rec.chain_len;
+                    let mut deltas = vec![first_rec];
+                    let mut base_id = deltas[0].base_id;
+                    let mut base_node: Option<PersistentHOTNode> = None;
+
+                    for _hop in 0..256 {
+                        if let Some(cached) = cache_get!(self.node_cache, &base_id) {
+                            base_node = Some((*cached.node).clone());
+                            break;
+                        }
+                        let Some(b) = self.db.get(self.col, base_id.raw_bytes()).map_err(|e| StoreError::StorageError(e.to_string()))? else {
+                            return Err(StoreError::NotFound);
+                        };
+                        match super::delta_store::decode_stored_node(&b)? {
+                            super::delta_store::DecodedStoredNode::Full { node, .. } => {
+                                base_node = Some(node);
+                                break;
+                            }
+                            super::delta_store::DecodedStoredNode::Delta(rec) => {
+                                base_id = rec.base_id;
+                                deltas.push(rec);
+                            }
+                        }
+                    }
+
+                    let mut node = base_node.ok_or_else(|| StoreError::DeserializationError("Delta chain exceeded limit".into()))?;
+                    self.cost_metrics.record_chain_len(deltas.len() as u64);
+                    for rec in deltas.iter().rev() {
+                        rec.apply(&mut node);
+                    }
+                    let arc_node = Arc::new(node);
+                    #[cfg(feature = "d2")]
+                    let cmr = Some(Arc::new(super::cmr_incr::CachedCmr::build::<H>(&arc_node)));
+                    let slot = CachedNodeSlot::from_node(
+                        arc_node,
+                        #[cfg(feature = "d2")]
+                        cmr,
+                        top_chain,
+                    );
+                    cache_put!(self.node_cache, *id, slot.clone());
+                    Ok(Some(slot))
+                }
+            }
+        }
+    }
+
     /// Get internal node
     ///
     /// First checks node_cache, on miss reads from db and populates cache.
     /// Returns Arc<PersistentHOTNode> to avoid deep copy.
     pub fn get_node(&self, id: &NodeId) -> Result<Option<Arc<PersistentHOTNode>>> {
-        if let Some(node) = cache_get!(self.node_cache, id) {
-            return Ok(Some(node));
-        }
-        match self.db.get(self.col, id.raw_bytes()) {
-            Ok(Some(bytes)) => {
-                let node = PersistentHOTNode::from_bytes(&bytes)
-                    .map_err(|e| StoreError::DeserializationError(e.to_string()))?;
-                // Wrap in Arc and populate cache
-                let arc_node = Arc::new(node);
-                cache_put!(self.node_cache, *id, Arc::clone(&arc_node));
-                Ok(Some(arc_node))
-            }
-            Ok(None) => Ok(None),
-            Err(e) => Err(StoreError::StorageError(e.to_string())),
-        }
+        Ok(self.get_cached_slot(id)?.map(|s| s.node))
     }
 
     /// Get leaf data
@@ -739,6 +920,9 @@ impl<H: Hasher> HOTTree<H> {
     ///
     /// Directly writes to db and updates node_cache. Takes ownership to avoid cloning.
     pub fn put_node(&mut self, id: &NodeId, node: PersistentHOTNode) -> Result<()> {
+        #[cfg(feature = "d3")]
+        let bytes = super::delta_store::encode_full_node(&node)?;
+        #[cfg(not(feature = "d3"))]
         let bytes = node
             .to_bytes()
             .map_err(|e| StoreError::SerializationError(e.to_string()))?;
@@ -751,7 +935,17 @@ impl<H: Hasher> HOTTree<H> {
                 }],
             })
             .map_err(|e| StoreError::StorageError(e.to_string()))?;
-        cache_put!(self.node_cache, *id, Arc::new(node));  // Wrap in Arc and store in cache
+        let arc_node = Arc::new(node);
+        #[cfg(feature = "d2")]
+        let cmr = Some(Arc::new(super::cmr_incr::CachedCmr::build::<H>(&arc_node)));
+        let slot = CachedNodeSlot::from_node(
+            arc_node,
+            #[cfg(feature = "d2")]
+            cmr,
+            #[cfg(feature = "d3")]
+            0,
+        );
+        cache_put!(self.node_cache, *id, slot);
         Ok(())
     }
 
@@ -803,6 +997,51 @@ impl<H: Hasher> HOTTree<H> {
         self.pending_nodes.alloc(node) as u64
     }
 
+    #[cfg(feature = "d1")]
+    #[inline]
+    pub fn is_temp_delta(&self, tid: u64) -> bool {
+        tid != INVALID_TEMP_ID && (tid & LEAF_FLAG) == 0 && (tid & DELTA_FLAG) != 0
+    }
+
+    #[cfg(not(feature = "d1"))]
+    #[inline]
+    pub fn is_temp_delta(&self, _tid: u64) -> bool {
+        false
+    }
+
+    #[cfg(feature = "d1")]
+    #[inline]
+    pub fn alloc_delta(&mut self, delta: super::delta_arena::DeltaPendingNode) -> u64 {
+        DELTA_FLAG | (self.pending_deltas.alloc(delta) as u64)
+    }
+
+    #[cfg(feature = "d1")]
+    #[inline]
+    pub fn get_pending_delta(&self, tid: u64) -> Option<&super::delta_arena::DeltaPendingNode> {
+        debug_assert!(self.is_temp_delta(tid));
+        self.pending_deltas.get((tid & !DELTA_FLAG) as usize)
+    }
+
+    #[cfg(feature = "d1")]
+    #[inline]
+    pub fn get_pending_delta_mut(&mut self, tid: u64) -> Option<&mut super::delta_arena::DeltaPendingNode> {
+        debug_assert!(self.is_temp_delta(tid));
+        self.pending_deltas.get_mut((tid & !DELTA_FLAG) as usize)
+    }
+
+    /// Allocate new internal node with provenance origin (for D1/D2/D3 structural updates).
+    #[cfg(feature = "d1")]
+    #[inline]
+    pub fn alloc_node_with_origin(
+        &mut self,
+        node: PersistentHOTNode,
+        origin: super::delta_arena::PendingNodeOrigin,
+    ) -> u64 {
+        let tid = self.pending_nodes.alloc(node) as u64;
+        self.pending_origins.insert(tid, origin);
+        tid
+    }
+
     /// Allocate new leaf node, returns TempId
     ///
     /// Stores leaf into pending_leaves Arena, returns TempId with LEAF_FLAG.
@@ -815,6 +1054,11 @@ impl<H: Hasher> HOTTree<H> {
     #[inline]
     pub fn get_pending_node(&self, tid: u64) -> Option<&PersistentHOTNode> {
         debug_assert!((tid & LEAF_FLAG) == 0, "TempId has LEAF_FLAG, use get_pending_leaf");
+        #[cfg(feature = "d1")]
+        if (tid & DELTA_FLAG) != 0 {
+            let d = self.pending_deltas.get((tid & !DELTA_FLAG) as usize)?;
+            return d.full_override.as_ref().or(Some(&*d.base));
+        }
         self.pending_nodes.get(tid as usize)
     }
 
@@ -822,7 +1066,40 @@ impl<H: Hasher> HOTTree<H> {
     #[inline]
     pub fn get_pending_node_mut(&mut self, tid: u64) -> Option<&mut PersistentHOTNode> {
         debug_assert!((tid & LEAF_FLAG) == 0, "TempId has LEAF_FLAG, use get_pending_leaf_mut");
+        #[cfg(feature = "d1")]
+        if (tid & DELTA_FLAG) != 0 {
+            return self
+                .pending_deltas
+                .get_mut((tid & !DELTA_FLAG) as usize)
+                .map(|d| d.materialize_mut());
+        }
         self.pending_nodes.get_mut(tid as usize)
+    }
+
+    /// Get logical child `NodeRef` for any pending internal `tid` (handles D1 deltas accurately).
+    #[inline]
+    pub fn pending_child(&self, tid: u64, index: usize) -> Option<NodeRef> {
+        #[cfg(feature = "d1")]
+        if (tid & DELTA_FLAG) != 0 {
+            return self
+                .pending_deltas
+                .get((tid & !DELTA_FLAG) as usize)
+                .map(|d| d.child(index));
+        }
+        self.pending_nodes.get(tid as usize).map(|n| n.children[index])
+    }
+
+    /// Get logical height for any pending internal `tid`.
+    #[inline]
+    pub fn pending_height(&self, tid: u64) -> Option<u8> {
+        #[cfg(feature = "d1")]
+        if (tid & DELTA_FLAG) != 0 {
+            return self
+                .pending_deltas
+                .get((tid & !DELTA_FLAG) as usize)
+                .map(|d| d.height);
+        }
+        self.pending_nodes.get(tid as usize).map(|n| n.height)
     }
 
     /// Get pending leaf
@@ -952,6 +1229,11 @@ impl<H: Hasher> HOTTree<H> {
     /// This method does not affect data already committed to the database, only clears in-memory pending state.
     pub fn clear_pending_state(&mut self) {
         self.pending_nodes.clear();
+        #[cfg(feature = "d1")]
+        {
+            self.pending_deltas.clear();
+            self.pending_origins.clear();
+        }
         self.pending_leaves.clear();
         self.real_to_temp.clear();
         // Restore root_ref to original Real reference (if any)

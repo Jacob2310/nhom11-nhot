@@ -6,6 +6,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 pub const NODE_HDR_BYTES: u64 = 80;
 /// Entry bytes in Definition 2: spk(4) + leaf_cnt(4) + child_ref(40) = 48 B.
 pub const NODE_ENTRY_BYTES: u64 = 48;
+/// Delta record header bytes in costmodel.py: DELTA0 = 48 (base_hash 32 + version/height 16).
+pub const DELTA0_BYTES: u64 = 48;
+/// Delta record per-entry bytes in costmodel.py: DELTA1 = 52 (index 4 + entry 48).
+pub const DELTA1_BYTES: u64 = 52;
 
 /// Payload bytes of a node with `m` entries: `B(m) = 80 + 48m`.
 #[inline]
@@ -19,6 +23,24 @@ pub const fn mhot_dirty_node_bytes(m: usize) -> u64 {
     3 * payload_node_bytes(m)
 }
 
+/// Total payload bytes moved for one dirty D1 node (arena delta eliminates clone): `2 * B(m)`.
+#[inline]
+pub const fn d1_dirty_node_bytes(m: usize) -> u64 {
+    2 * payload_node_bytes(m)
+}
+
+/// Critical-path payload bytes moved for one dirty N-HOT delta node with `e` changed entries: `3 * (48 + 52 * e)`.
+#[inline]
+pub const fn nhot_delta_commit_bytes(e: usize) -> u64 {
+    3 * (DELTA0_BYTES + DELTA1_BYTES * (e as u64))
+}
+
+/// Background consolidator payload bytes rewritten in full for a node with `m` entries: `B(m)`.
+#[inline]
+pub const fn nhot_consolidation_bytes(m: usize) -> u64 {
+    payload_node_bytes(m)
+}
+
 /// Snapshot of commit cost counters.
 #[derive(Debug, Clone, Default)]
 pub struct CommitCostSnapshot {
@@ -26,6 +48,12 @@ pub struct CommitCostSnapshot {
     pub keccak_perms: u64,
     pub dirty_nodes_total: u64,
     pub dirty_by_level: [u64; 16],
+    pub cs_max: u64,
+    pub bg_consolidated_bytes: u64,
+    pub consolidated_nodes: u64,
+    pub cache_hits: u64,
+    pub cache_misses: u64,
+    pub max_chain_seen: u64,
 }
 
 /// Thread-safe commit cost metrics embedded in `HOTTree`.
@@ -36,6 +64,12 @@ pub struct CommitCostMetrics {
     pub keccak_perms: AtomicU64,
     pub dirty_nodes_total: AtomicU64,
     pub dirty_by_level: [AtomicU64; 16],
+    pub cs_max: AtomicU64,
+    pub bg_consolidated_bytes: AtomicU64,
+    pub consolidated_nodes: AtomicU64,
+    pub cache_hits: AtomicU64,
+    pub cache_misses: AtomicU64,
+    pub max_chain_seen: AtomicU64,
 }
 
 impl Default for CommitCostMetrics {
@@ -52,6 +86,12 @@ impl CommitCostMetrics {
             keccak_perms: AtomicU64::new(0),
             dirty_nodes_total: AtomicU64::new(0),
             dirty_by_level: std::array::from_fn(|_| AtomicU64::new(0)),
+            cs_max: AtomicU64::new(0),
+            bg_consolidated_bytes: AtomicU64::new(0),
+            consolidated_nodes: AtomicU64::new(0),
+            cache_hits: AtomicU64::new(0),
+            cache_misses: AtomicU64::new(0),
+            max_chain_seen: AtomicU64::new(0),
         }
     }
 
@@ -62,6 +102,12 @@ impl CommitCostMetrics {
         for c in &self.dirty_by_level {
             c.store(0, Ordering::Relaxed);
         }
+        self.cs_max.store(0, Ordering::Relaxed);
+        self.bg_consolidated_bytes.store(0, Ordering::Relaxed);
+        self.consolidated_nodes.store(0, Ordering::Relaxed);
+        self.cache_hits.store(0, Ordering::Relaxed);
+        self.cache_misses.store(0, Ordering::Relaxed);
+        self.max_chain_seen.store(0, Ordering::Relaxed);
     }
 
     #[inline]
@@ -74,6 +120,51 @@ impl CommitCostMetrics {
         self.dirty_nodes_total.fetch_add(1, Ordering::Relaxed);
         let idx = (height as usize).min(self.dirty_by_level.len() - 1);
         self.dirty_by_level[idx].fetch_add(1, Ordering::Relaxed);
+    }
+
+    #[inline]
+    pub fn record_dirty_node_bytes(&self, height: u8, bytes: u64) {
+        if !self.enabled.load(Ordering::Relaxed) {
+            return;
+        }
+        self.payload_bytes.fetch_add(bytes, Ordering::Relaxed);
+        self.dirty_nodes_total.fetch_add(1, Ordering::Relaxed);
+        let idx = (height as usize).min(self.dirty_by_level.len() - 1);
+        self.dirty_by_level[idx].fetch_add(1, Ordering::Relaxed);
+    }
+
+    #[inline]
+    pub fn record_changed_entries(&self, count: u64) {
+        if self.enabled.load(Ordering::Relaxed) && count > 0 {
+            self.cs_max.fetch_max(count, Ordering::Relaxed);
+        }
+    }
+
+    #[inline]
+    pub fn record_bg_consolidation(&self, m: usize) {
+        if self.enabled.load(Ordering::Relaxed) {
+            self.bg_consolidated_bytes
+                .fetch_add(nhot_consolidation_bytes(m), Ordering::Relaxed);
+            self.consolidated_nodes.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    #[inline]
+    pub fn record_cache_hit(&self, hit: bool) {
+        if self.enabled.load(Ordering::Relaxed) {
+            if hit {
+                self.cache_hits.fetch_add(1, Ordering::Relaxed);
+            } else {
+                self.cache_misses.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    #[inline]
+    pub fn record_chain_len(&self, chain_len: u64) {
+        if self.enabled.load(Ordering::Relaxed) && chain_len > 0 {
+            self.max_chain_seen.fetch_max(chain_len, Ordering::Relaxed);
+        }
     }
 
     #[inline]
@@ -93,6 +184,12 @@ impl CommitCostMetrics {
             keccak_perms: self.keccak_perms.load(Ordering::Relaxed),
             dirty_nodes_total: self.dirty_nodes_total.load(Ordering::Relaxed),
             dirty_by_level: by_lvl,
+            cs_max: self.cs_max.load(Ordering::Relaxed),
+            bg_consolidated_bytes: self.bg_consolidated_bytes.load(Ordering::Relaxed),
+            consolidated_nodes: self.consolidated_nodes.load(Ordering::Relaxed),
+            cache_hits: self.cache_hits.load(Ordering::Relaxed),
+            cache_misses: self.cache_misses.load(Ordering::Relaxed),
+            max_chain_seen: self.max_chain_seen.load(Ordering::Relaxed),
         }
     }
 }
@@ -106,8 +203,12 @@ mod tests {
     };
     use crate::node::{NodeId, NodeRef, PersistentHOTNode};
 
+    use std::sync::Mutex;
+    static PERM_TEST_LOCK: Mutex<()> = Mutex::new(());
+
     #[test]
     fn test_k32_full_node_cost_4848b_34perms() {
+        let _g = PERM_TEST_LOCK.lock().unwrap();
         let mut node = PersistentHOTNode::empty(1);
         for i in 0..32usize {
             let fake_leaf = NodeId::leaf(1, &[i as u8; 32]);
@@ -128,6 +229,7 @@ mod tests {
 
     #[test]
     fn test_mhot_node_cost_all_m_2_to_32() {
+        let _g = PERM_TEST_LOCK.lock().unwrap();
         for m in 2..=32usize {
             let mut node = PersistentHOTNode::empty(1);
             for i in 0..m {

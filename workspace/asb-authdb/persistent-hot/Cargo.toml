@@ -71,3 +71,7 @@ unbounded-cache = []  # Use FxHashMap instead of LruCache (no size limit)
 node-stats = []  # Enable node statistics collection (for optimization feasibility analysis)
 async-flush = []  # Enable async flush (using std::sync::mpsc and std::thread)
 immediate = []  # Enable Immediate hash mode (default only includes Deferred mode)
+d1 = []  # N-HOT D1: Handle arena delta pending nodes (no clone)
+d2 = []  # N-HOT D2: Incremental CMR using cached internal hashes
+d3 = []  # N-HOT D3: Delta-chain persistence + background FIFO consolidator
+d4 = []  # N-HOT D4: S3-FIFO slab node cache

@@ -108,6 +108,11 @@ impl NodeId {
         self.0[0] & 0x80 == 0
     }
 
+    #[inline]
+    pub fn from_raw(raw: [u8; NODE_ID_SIZE]) -> Self {
+        NodeId(raw)
+    }
+
     /// Get raw byte reference
     #[inline]
     pub fn raw_bytes(&self) -> &[u8; NODE_ID_SIZE] {
@@ -243,6 +248,9 @@ pub fn make_raw_id(prefix: u64, content_hash: &[u8; 32]) -> [u8; NODE_ID_SIZE] {
 /// - TempId & LEAF_FLAG == 0: internal node, indexes into pending_nodes Arena
 /// - TempId & LEAF_FLAG != 0: leaf node, indexes into pending_leaves Arena
 pub const LEAF_FLAG: u64 = 1 << 63;
+
+/// DELTA_FLAG: bit 62 = 1 indicates delta-pending internal node in D1 arena
+pub const DELTA_FLAG: u64 = 1 << 62;
 
 /// Node reference: real ID or temporary ID
 ///
