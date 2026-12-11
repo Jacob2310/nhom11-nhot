@@ -54,12 +54,20 @@ pub struct CommitCostSnapshot {
     pub cache_hits: u64,
     pub cache_misses: u64,
     pub max_chain_seen: u64,
+    pub phase_leaves_ns: u64,
+    pub phase_prepare_levels_ns: u64,
+    pub phase_merkle_hash_ns: u64,
+    pub phase_encode_ns: u64,
+    pub phase_db_write_ns: u64,
+    pub phase_cache_update_ns: u64,
+    pub phase_consolidator_enq_ns: u64,
 }
 
 /// Thread-safe commit cost metrics embedded in `HOTTree`.
 #[derive(Debug)]
 pub struct CommitCostMetrics {
     pub enabled: AtomicBool,
+    pub phase_timing_enabled: AtomicBool,
     pub payload_bytes: AtomicU64,
     pub keccak_perms: AtomicU64,
     pub dirty_nodes_total: AtomicU64,
@@ -70,6 +78,13 @@ pub struct CommitCostMetrics {
     pub cache_hits: AtomicU64,
     pub cache_misses: AtomicU64,
     pub max_chain_seen: AtomicU64,
+    pub phase_leaves_ns: AtomicU64,
+    pub phase_prepare_levels_ns: AtomicU64,
+    pub phase_merkle_hash_ns: AtomicU64,
+    pub phase_encode_ns: AtomicU64,
+    pub phase_db_write_ns: AtomicU64,
+    pub phase_cache_update_ns: AtomicU64,
+    pub phase_consolidator_enq_ns: AtomicU64,
 }
 
 impl Default for CommitCostMetrics {
@@ -82,6 +97,7 @@ impl CommitCostMetrics {
     pub fn new() -> Self {
         Self {
             enabled: AtomicBool::new(false),
+            phase_timing_enabled: AtomicBool::new(false),
             payload_bytes: AtomicU64::new(0),
             keccak_perms: AtomicU64::new(0),
             dirty_nodes_total: AtomicU64::new(0),
@@ -92,6 +108,13 @@ impl CommitCostMetrics {
             cache_hits: AtomicU64::new(0),
             cache_misses: AtomicU64::new(0),
             max_chain_seen: AtomicU64::new(0),
+            phase_leaves_ns: AtomicU64::new(0),
+            phase_prepare_levels_ns: AtomicU64::new(0),
+            phase_merkle_hash_ns: AtomicU64::new(0),
+            phase_encode_ns: AtomicU64::new(0),
+            phase_db_write_ns: AtomicU64::new(0),
+            phase_cache_update_ns: AtomicU64::new(0),
+            phase_consolidator_enq_ns: AtomicU64::new(0),
         }
     }
 
@@ -108,6 +131,13 @@ impl CommitCostMetrics {
         self.cache_hits.store(0, Ordering::Relaxed);
         self.cache_misses.store(0, Ordering::Relaxed);
         self.max_chain_seen.store(0, Ordering::Relaxed);
+        self.phase_leaves_ns.store(0, Ordering::Relaxed);
+        self.phase_prepare_levels_ns.store(0, Ordering::Relaxed);
+        self.phase_merkle_hash_ns.store(0, Ordering::Relaxed);
+        self.phase_encode_ns.store(0, Ordering::Relaxed);
+        self.phase_db_write_ns.store(0, Ordering::Relaxed);
+        self.phase_cache_update_ns.store(0, Ordering::Relaxed);
+        self.phase_consolidator_enq_ns.store(0, Ordering::Relaxed);
     }
 
     #[inline]
@@ -190,6 +220,13 @@ impl CommitCostMetrics {
             cache_hits: self.cache_hits.load(Ordering::Relaxed),
             cache_misses: self.cache_misses.load(Ordering::Relaxed),
             max_chain_seen: self.max_chain_seen.load(Ordering::Relaxed),
+            phase_leaves_ns: self.phase_leaves_ns.load(Ordering::Relaxed),
+            phase_prepare_levels_ns: self.phase_prepare_levels_ns.load(Ordering::Relaxed),
+            phase_merkle_hash_ns: self.phase_merkle_hash_ns.load(Ordering::Relaxed),
+            phase_encode_ns: self.phase_encode_ns.load(Ordering::Relaxed),
+            phase_db_write_ns: self.phase_db_write_ns.load(Ordering::Relaxed),
+            phase_cache_update_ns: self.phase_cache_update_ns.load(Ordering::Relaxed),
+            phase_consolidator_enq_ns: self.phase_consolidator_enq_ns.load(Ordering::Relaxed),
         }
     }
 }

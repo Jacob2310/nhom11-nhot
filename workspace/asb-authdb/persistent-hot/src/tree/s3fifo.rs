@@ -87,6 +87,10 @@ impl<K: Eq + Hash + Clone, V> S3FifoSlabCache<K, V> {
         self.slab[handle as usize].val.as_ref()
     }
 
+    pub fn values(&self) -> impl Iterator<Item = &V> {
+        self.slab.iter().filter_map(|s| s.val.as_ref())
+    }
+
     #[inline]
     pub fn remove(&mut self, key: &K) -> Option<V> {
         let handle = self.index.remove(key)?;

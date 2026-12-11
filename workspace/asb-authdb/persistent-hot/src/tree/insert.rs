@@ -31,7 +31,7 @@ impl<'a> NodeHandle<'a> {
             NodeHandle::Temp(node) => node,
             NodeHandle::Real(arc) => arc.as_ref(),
             #[cfg(feature = "d1")]
-            NodeHandle::TempDelta(d) => d.full_override.as_ref().unwrap_or(&d.base),
+            NodeHandle::TempDelta(d) => d.full_override.as_deref().unwrap_or(&d.base),
         }
     }
 
@@ -178,7 +178,7 @@ impl<H: Hasher> HOTTree<H> {
             self.cost_metrics.record_changed_entries(1);
             #[cfg(feature = "d1")]
             {
-                return self.handle_same_key_update_d1(stack, value, leaf_ref);
+                return self.handle_same_key_update_d1(stack, key, value, leaf_ref);
             }
             #[cfg(not(feature = "d1"))]
             {
@@ -422,6 +422,7 @@ impl<H: Hasher> HOTTree<H> {
     fn handle_same_key_update_d1(
         &mut self,
         mut stack: Vec<InsertStackEntry>,
+        key: &[u8; 32],
         value: Vec<u8>,
         child_ref: NodeRef,
     ) -> Result<()> {
@@ -433,15 +434,18 @@ impl<H: Hasher> HOTTree<H> {
                 Ok(())
             }
             NodeRef::Real(leaf_id) if leaf_id.is_leaf() => {
-                let leaf = self.get_leaf(&leaf_id)?.ok_or(StoreError::NotFound)?;
-                let new_leaf = LeafData { key: leaf.key, value };
+                let new_leaf = LeafData { key: *key, value };
                 let new_leaf_ref = NodeRef::Temp(self.alloc_leaf(new_leaf));
 
                 let last_entry = stack.pop().unwrap();
+                let parent_was_temp = matches!(last_entry.node_ref, NodeRef::Temp(_));
                 let tid = self.ensure_pending_delta(&last_entry.node_ref)?;
+                let mut height_grew = false;
                 if self.is_temp_delta(tid) {
                     let delta = self.get_pending_delta_mut(tid).unwrap();
+                    let prev_h = delta.effective_height();
                     delta.set_child(last_entry.child_index, new_leaf_ref, None, Some(0));
+                    height_grew = delta.effective_height() != prev_h;
                 } else {
                     let n = self.get_pending_node_mut(tid).unwrap();
                     n.children[last_entry.child_index] = new_leaf_ref;
@@ -449,6 +453,9 @@ impl<H: Hasher> HOTTree<H> {
 
                 if stack.is_empty() {
                     self.root_ref = Some(NodeRef::Temp(tid));
+                    Ok(())
+                } else if parent_was_temp && !height_grew {
+                    // Parent already references this TempId and leaf_count/height did not change.
                     Ok(())
                 } else {
                     self.propagate_pointer_updates_deferred(stack, NodeRef::Temp(tid), 0)

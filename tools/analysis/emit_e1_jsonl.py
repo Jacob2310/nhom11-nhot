@@ -27,9 +27,16 @@ def main() -> None:
     args = parser.parse_args()
 
     repo_dir = Path(__file__).resolve().parents[2]
-    commit = args.commit or git_short_commit(repo_dir)
-
     data = json.loads(Path(args.input).read_text(encoding="utf-8"))
+    raw_commit = data.get("commit", "")
+    if not raw_commit or "-dirty" in raw_commit:
+        print(f"E1 FAIL: missing or dirty raw commit '{raw_commit}' in {args.input}", file=sys.stderr)
+        sys.exit(2)
+    if args.commit and args.commit != raw_commit:
+        print(f"E1 FAIL: --commit={args.commit} mismatches raw commit={raw_commit}", file=sys.stderr)
+        sys.exit(2)
+    commit = raw_commit
+
     occ_keys = ["occA", "occB", "occC", "occD", "occE", "occF", "occG"]
     occ_sum = sum(float(data[k]) for k in occ_keys)
 

@@ -40,7 +40,7 @@ pub struct DeltaPendingNode {
     pub inline_len: u8,
     pub overflow: Vec<PendingDeltaEntry>,
     /// Populated only if a structural insert/split mutates this same node later in the block.
-    pub full_override: Option<PersistentHOTNode>,
+    pub full_override: Option<Box<PersistentHOTNode>>,
 }
 
 impl DeltaPendingNode {
@@ -89,7 +89,9 @@ impl DeltaPendingNode {
 
     #[inline]
     pub fn set_child(&mut self, index: usize, child: NodeRef, leaf_count: Option<u32>, child_height: Option<u8>) {
-        self.dirty_mask |= (1 as EntryMask) << index;
+        let bit = (1 as EntryMask) << index;
+        let already_dirty = (self.dirty_mask & bit) != 0;
+        self.dirty_mask |= bit;
         if let Some(ref mut full) = self.full_override {
             full.children[index] = child;
             if let Some(lc) = leaf_count {
@@ -104,20 +106,28 @@ impl DeltaPendingNode {
         if let Some(h) = child_height {
             self.height = self.height.max(h + 1);
         }
-        let lc = leaf_count.unwrap_or_else(|| self.child_leaf_count(index));
-        let ilen = self.inline_len as usize;
-        for e in &mut self.inline_entries[..ilen] {
-            if e.index as usize == index {
-                e.child = child;
-                e.leaf_count = lc;
-                return;
+        let lc = leaf_count.unwrap_or_else(|| {
+            if !already_dirty {
+                self.base.child_leaf_count[index]
+            } else {
+                self.child_leaf_count(index)
             }
-        }
-        for e in &mut self.overflow {
-            if e.index as usize == index {
-                e.child = child;
-                e.leaf_count = lc;
-                return;
+        });
+        let ilen = self.inline_len as usize;
+        if already_dirty {
+            for e in &mut self.inline_entries[..ilen] {
+                if e.index as usize == index {
+                    e.child = child;
+                    e.leaf_count = lc;
+                    return;
+                }
+            }
+            for e in &mut self.overflow {
+                if e.index as usize == index {
+                    e.child = child;
+                    e.leaf_count = lc;
+                    return;
+                }
             }
         }
         let new_entry = PendingDeltaEntry {
@@ -138,6 +148,9 @@ impl DeltaPendingNode {
         if let Some(ref full) = self.full_override {
             return full.children[index];
         }
+        if (self.dirty_mask & ((1 as EntryMask) << index)) == 0 {
+            return self.base.children[index];
+        }
         let ilen = self.inline_len as usize;
         for e in &self.inline_entries[..ilen] {
             if e.index as usize == index {
@@ -156,6 +169,9 @@ impl DeltaPendingNode {
     pub fn child_leaf_count(&self, index: usize) -> u32 {
         if let Some(ref full) = self.full_override {
             return full.child_leaf_count[index];
+        }
+        if (self.dirty_mask & ((1 as EntryMask) << index)) == 0 {
+            return self.base.child_leaf_count[index];
         }
         let ilen = self.inline_len as usize;
         for e in &self.inline_entries[..ilen] {
@@ -192,9 +208,9 @@ impl DeltaPendingNode {
     #[inline]
     pub fn materialize_mut(&mut self) -> &mut PersistentHOTNode {
         if self.full_override.is_none() {
-            self.full_override = Some(self.materialize());
+            self.full_override = Some(Box::new(self.materialize()));
         }
-        self.full_override.as_mut().unwrap()
+        self.full_override.as_deref_mut().unwrap()
     }
 
     #[inline]
@@ -205,7 +221,7 @@ impl DeltaPendingNode {
     #[inline]
     pub fn materialize(&self) -> PersistentHOTNode {
         if let Some(ref full) = self.full_override {
-            return full.clone();
+            return (**full).clone();
         }
         let mut node = (*self.base).clone();
         node.height = self.height;
@@ -228,7 +244,7 @@ impl DeltaPendingNode {
     #[inline]
     pub fn into_materialized(self) -> PersistentHOTNode {
         if let Some(full) = self.full_override {
-            return full;
+            return *full;
         }
         let ilen = self.inline_len as usize;
         let inline = self.inline_entries;

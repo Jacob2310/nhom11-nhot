@@ -190,6 +190,10 @@ impl<H: Hasher> HOTTree<H> {
         let nodes_count = self.pending_nodes.len();
         #[cfg(feature = "d1")]
         let deltas_count = self.pending_deltas.len();
+        let track_phases = self
+            .cost_metrics
+            .phase_timing_enabled
+            .load(std::sync::atomic::Ordering::Relaxed);
         let mut ctx = CommitContext {
             temp_to_real_leaf: vec![None; leaves_count],
             temp_to_real_node: vec![None; nodes_count],
@@ -207,7 +211,28 @@ impl<H: Hasher> HOTTree<H> {
         };
 
         // Step 3: Process leaf nodes
+        let t_leaves = track_phases.then(std::time::Instant::now);
         self.process_pending_leaves(&mut ctx)?;
+        if let Some(t0) = t_leaves {
+            self.cost_metrics.phase_leaves_ns.fetch_add(
+                t0.elapsed().as_nanos() as u64,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
+
+        // Under D1, evict superseded Base NodeIds from node_cache BEFORE processing internal nodes
+        // so `Arc::try_unwrap(delta.base)` and `Arc::try_unwrap(base_cmr)` succeed with zero clone.
+        #[cfg(feature = "d1")]
+        {
+            let t_clean = track_phases.then(std::time::Instant::now);
+            self.cleanup_replaced_cache();
+            if let Some(t0) = t_clean {
+                self.cost_metrics.phase_cache_update_ns.fetch_add(
+                    t0.elapsed().as_nanos() as u64,
+                    std::sync::atomic::Ordering::Relaxed,
+                );
+            }
+        }
 
         // Step 4: Process internal nodes
         self.process_pending_internal_nodes(&mut ctx)?;
@@ -334,6 +359,10 @@ impl<H: Hasher> HOTTree<H> {
         }
 
         let parallel_threshold = H::PARALLEL_THRESHOLD;
+        let track_phases = self
+            .cost_metrics
+            .phase_timing_enabled
+            .load(std::sync::atomic::Ordering::Relaxed);
         let nodes_count = self.pending_nodes.len() + {
             #[cfg(feature = "d1")] { self.pending_deltas.len() }
             #[cfg(not(feature = "d1"))] { 0 }
@@ -341,6 +370,7 @@ impl<H: Hasher> HOTTree<H> {
         let mut node_cache_batch: Vec<(NodeId, super::core::CachedNodeSlot)> =
             Vec::with_capacity(nodes_count);
 
+        let t_prep = track_phases.then(std::time::Instant::now);
         let full_layers = Self::drain_pending_nodes_by_height(&mut self.pending_nodes);
 
         #[cfg(feature = "d1")]
@@ -349,6 +379,12 @@ impl<H: Hasher> HOTTree<H> {
         let max_layers = full_layers.len().max(delta_layers.len());
         #[cfg(not(feature = "d1"))]
         let _max_layers = full_layers.len();
+        if let Some(t0) = t_prep {
+            self.cost_metrics.phase_prepare_levels_ns.fetch_add(
+                t0.elapsed().as_nanos() as u64,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
 
         #[cfg(feature = "d1")]
         let mut full_iter = full_layers.into_iter();
@@ -388,7 +424,14 @@ impl<H: Hasher> HOTTree<H> {
         self.pending_origins.clear();
 
         // Batch write node cache
+        let t_cache = track_phases.then(std::time::Instant::now);
         self.batch_update_node_cache(node_cache_batch);
+        if let Some(t0) = t_cache {
+            self.cost_metrics.phase_cache_update_ns.fetch_add(
+                t0.elapsed().as_nanos() as u64,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
         Ok(())
     }
 
@@ -452,6 +495,10 @@ impl<H: Hasher> HOTTree<H> {
             .cost_metrics
             .enabled
             .load(std::sync::atomic::Ordering::Relaxed);
+        let track_phases = self
+            .cost_metrics
+            .phase_timing_enabled
+            .load(std::sync::atomic::Ordering::Relaxed);
         if track_cost {
             crate::hash::reset_keccak_perms();
             crate::hash::set_keccak_perm_counting(true);
@@ -464,6 +511,8 @@ impl<H: Hasher> HOTTree<H> {
             arc_node: Arc<PersistentHOTNode>,
             bytes: Vec<u8>,
             cost_b: u64,
+            hash_ns: u64,
+            enc_ns: u64,
             #[cfg(feature = "d2")]
             cmr_out: Option<Arc<super::cmr_incr::CachedCmr>>,
             #[cfg(feature = "d3")]
@@ -477,18 +526,43 @@ impl<H: Hasher> HOTTree<H> {
             let is_full_override = delta.full_override.is_some();
             let dirty_mask = delta.dirty_mask;
             #[cfg(feature = "d2")]
-            let base_cmr_opt = delta.base_cmr.clone();
+            let base_cmr_opt = delta.base_cmr.take();
             #[cfg(feature = "d3")]
             let base_chain_len = delta.base_chain_len;
+            let base_id = delta.base_id;
+
+            let t_enc0 = track_phases.then(std::time::Instant::now);
             #[cfg(feature = "d3")]
-            let base_arc_for_d3 = if !is_full_override {
-                Some(Arc::clone(&delta.base))
+            let pre_encoded_delta = if !is_full_override {
+                for e in delta.iter_entries_mut() {
+                    if let NodeRef::Temp(ctid) = e.child {
+                        let real = resolve(ctid);
+                        debug_assert!(real.is_some(), "missing temp mapping for delta child {ctid}");
+                        if let Some(real_id) = real {
+                            e.child = NodeRef::Real(real_id);
+                        }
+                    }
+                }
+                let next_chain = base_chain_len.saturating_add(1);
+                if !(next_chain >= chain_l && inline_cons) {
+                    let (enc_bytes, e_cnt) = super::delta_store::StoredDeltaRecord::encode_direct_from_delta(
+                        base_id,
+                        next_chain,
+                        &delta,
+                    );
+                    let need_c = next_chain >= chain_l;
+                    let cb = crate::cost_counters::nhot_delta_commit_bytes(e_cnt);
+                    Some((enc_bytes, cb, next_chain, need_c))
+                } else {
+                    None
+                }
             } else {
                 None
             };
-            let base_id = delta.base_id;
+            let pre_enc_ns = t_enc0.map_or(0, |t| t.elapsed().as_nanos() as u64);
 
             let node = if !is_full_override {
+                #[cfg(not(feature = "d3"))]
                 for e in delta.iter_entries_mut() {
                     if let NodeRef::Temp(ctid) = e.child {
                         let real = resolve(ctid);
@@ -515,12 +589,13 @@ impl<H: Hasher> HOTTree<H> {
             };
             let len = node.len();
 
+            let t_hash0 = track_phases.then(std::time::Instant::now);
             #[cfg(feature = "d2")]
             let (content_hash, cmr_out) = {
                 if !is_full_override {
-                    if let Some(ref base_cmr) = base_cmr_opt {
-                        if base_cmr.leaves_len == len {
-                            let mut cmr = (**base_cmr).clone();
+                    if let Some(base_cmr_arc) = base_cmr_opt {
+                        if base_cmr_arc.leaves_len == len {
+                            let mut cmr = Arc::try_unwrap(base_cmr_arc).unwrap_or_else(|a| (*a).clone());
                             let (cmr_root, _) = cmr.update_incremental::<H>(&node, dirty_mask);
                             let ch = super::cmr_incr::compute_content_hash_with_cmr::<H>(&node, &cmr_root);
                             (ch, Some(Arc::new(cmr)))
@@ -542,9 +617,11 @@ impl<H: Hasher> HOTTree<H> {
             };
             #[cfg(not(feature = "d2"))]
             let content_hash = node.compute_content_hash::<H>();
+            let hash_ns = t_hash0.map_or(0, |t| t.elapsed().as_nanos() as u64);
 
             let node_id = NodeId::internal_with_height(version, node.height, &content_hash);
 
+            let t_enc1 = track_phases.then(std::time::Instant::now);
             #[cfg(not(feature = "d3"))]
             let (bytes, cost_b) = {
                 let b = node.to_bytes().expect("node ser");
@@ -557,7 +634,9 @@ impl<H: Hasher> HOTTree<H> {
             };
 
             #[cfg(feature = "d3")]
-            let (bytes, cost_b, new_chain, need_cons) = {
+            let (bytes, cost_b, new_chain, need_cons) = if let Some(res) = pre_encoded_delta {
+                res
+            } else {
                 let next_chain = base_chain_len.saturating_add(1);
                 if next_chain >= chain_l && inline_cons {
                     let full_b = super::delta_store::encode_full_node(&node).expect("full encode");
@@ -575,17 +654,6 @@ impl<H: Hasher> HOTTree<H> {
                     let cb = crate::cost_counters::nhot_delta_commit_bytes(e_cnt)
                         + crate::cost_counters::nhot_consolidation_bytes(len);
                     (full_b, cb, 0u16, false)
-                } else if let Some(ref base_arc) = base_arc_for_d3 {
-                    let (enc_bytes, e_cnt) = super::delta_store::StoredDeltaRecord::encode_direct_from_mask(
-                        base_id,
-                        next_chain,
-                        base_arc,
-                        &node,
-                        dirty_mask,
-                    );
-                    let need_c = next_chain >= chain_l;
-                    let cb = crate::cost_counters::nhot_delta_commit_bytes(e_cnt);
-                    (enc_bytes, cb, next_chain, need_c)
                 } else {
                     let (rec, e_cnt) = super::delta_store::StoredDeltaRecord::build(
                         base_id,
@@ -598,6 +666,7 @@ impl<H: Hasher> HOTTree<H> {
                     (rec.encode(), cb, next_chain, need_c)
                 }
             };
+            let enc_ns = pre_enc_ns + t_enc1.map_or(0, |t| t.elapsed().as_nanos() as u64);
 
             LayerResult {
                 tid,
@@ -605,6 +674,8 @@ impl<H: Hasher> HOTTree<H> {
                 arc_node: Arc::new(node),
                 bytes,
                 cost_b,
+                hash_ns,
+                enc_ns,
                 #[cfg(feature = "d2")]
                 cmr_out,
                 #[cfg(feature = "d3")]
@@ -614,6 +685,7 @@ impl<H: Hasher> HOTTree<H> {
             }
         };
 
+        let t_par = track_phases.then(std::time::Instant::now);
         let delta_results = maybe_parallel_map_cap!(delta_layer, parallel_threshold, process_delta);
 
         // 2) Process full/restructured items (if any)
@@ -628,6 +700,7 @@ impl<H: Hasher> HOTTree<H> {
                     }
                 }
             }
+            let t_hash0 = track_phases.then(std::time::Instant::now);
             #[cfg(feature = "d2")]
             let (content_hash, cmr_out) = {
                 let cmr = super::cmr_incr::CachedCmr::build::<H>(&node);
@@ -636,8 +709,10 @@ impl<H: Hasher> HOTTree<H> {
             };
             #[cfg(not(feature = "d2"))]
             let content_hash = node.compute_content_hash::<H>();
+            let hash_ns = t_hash0.map_or(0, |t| t.elapsed().as_nanos() as u64);
 
             let node_id = NodeId::internal_with_height(version, node.height, &content_hash);
+            let t_enc1 = track_phases.then(std::time::Instant::now);
             #[cfg(not(feature = "d3"))]
             let (bytes, cost_b) = (
                 node.to_bytes().expect("node ser"),
@@ -650,12 +725,15 @@ impl<H: Hasher> HOTTree<H> {
                 0u16,
                 false,
             );
+            let enc_ns = t_enc1.map_or(0, |t| t.elapsed().as_nanos() as u64);
             LayerResult {
                 tid,
                 node_id,
                 arc_node: Arc::new(node),
                 bytes,
                 cost_b,
+                hash_ns,
+                enc_ns,
                 #[cfg(feature = "d2")]
                 cmr_out,
                 #[cfg(feature = "d3")]
@@ -666,6 +744,16 @@ impl<H: Hasher> HOTTree<H> {
         };
 
         let full_results = maybe_parallel_map_cap!(full_layer, parallel_threshold, process_full);
+        if let Some(t0) = t_par {
+            let wall_ns = t0.elapsed().as_nanos() as u64;
+            let cpu_hash: u64 = delta_results.iter().chain(full_results.iter()).map(|r| r.hash_ns).sum();
+            let cpu_enc: u64 = delta_results.iter().chain(full_results.iter()).map(|r| r.enc_ns).sum();
+            let tot = (cpu_hash + cpu_enc).max(1);
+            let h_wall = ((wall_ns as u128 * cpu_hash as u128) / tot as u128) as u64;
+            let e_wall = wall_ns.saturating_sub(h_wall);
+            self.cost_metrics.phase_merkle_hash_ns.fetch_add(h_wall, std::sync::atomic::Ordering::Relaxed);
+            self.cost_metrics.phase_encode_ns.fetch_add(e_wall, std::sync::atomic::Ordering::Relaxed);
+        }
 
         if track_cost {
             crate::hash::set_keccak_perm_counting(false);
@@ -673,6 +761,7 @@ impl<H: Hasher> HOTTree<H> {
             self.cost_metrics.add_keccak_perms(perms);
         }
 
+        let t_prep2 = track_phases.then(std::time::Instant::now);
         for item in delta_results.into_iter().chain(full_results.into_iter()) {
             let tid = item.tid;
             let node_id = item.node_id;
@@ -715,6 +804,12 @@ impl<H: Hasher> HOTTree<H> {
             } else {
                 ctx.temp_to_real_node[tid as usize] = Some(node_id);
             }
+        }
+        if let Some(t0) = t_prep2 {
+            self.cost_metrics.phase_prepare_levels_ns.fetch_add(
+                t0.elapsed().as_nanos() as u64,
+                std::sync::atomic::Ordering::Relaxed,
+            );
         }
     }
 
@@ -764,13 +859,24 @@ impl<H: Hasher> HOTTree<H> {
             .cost_metrics
             .enabled
             .load(std::sync::atomic::Ordering::Relaxed);
+        let track_phases = self
+            .cost_metrics
+            .phase_timing_enabled
+            .load(std::sync::atomic::Ordering::Relaxed);
         if track_cost {
             crate::hash::reset_keccak_perms();
             crate::hash::set_keccak_perm_counting(true);
         }
 
+        let t_par = track_phases.then(std::time::Instant::now);
         let results: Vec<(u64, NodeId, PersistentHOTNode, Vec<u8>)> =
             maybe_parallel_map_cap!(layer_nodes, parallel_threshold, process_node);
+        if let Some(t0) = t_par {
+            self.cost_metrics.phase_merkle_hash_ns.fetch_add(
+                t0.elapsed().as_nanos() as u64,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
 
         if track_cost {
             crate::hash::set_keccak_perm_counting(false);
@@ -859,16 +965,34 @@ impl<H: Hasher> HOTTree<H> {
 
         // Merge and batch write to db (no flush)
         // Uses merge_ops to reuse leaf_ops buffer, avoiding new allocation
+        let track_phases = self
+            .cost_metrics
+            .phase_timing_enabled
+            .load(std::sync::atomic::Ordering::Relaxed);
         let did_write = !ctx.leaf_ops.is_empty() || !ctx.node_ops.is_empty();
         if did_write {
+            let t_w = track_phases.then(std::time::Instant::now);
             let all_ops = merge_ops(ctx.leaf_ops, ctx.node_ops);
             self.db.write_buffered(DBTransaction { ops: all_ops });
+            if let Some(t0) = t_w {
+                self.cost_metrics.phase_db_write_ns.fetch_add(
+                    t0.elapsed().as_nanos() as u64,
+                    std::sync::atomic::Ordering::Relaxed,
+                );
+            }
         }
 
         #[cfg(feature = "d3")]
         if !ctx.consolidation_tasks.is_empty() {
+            let t_c = track_phases.then(std::time::Instant::now);
             if let Some(ref c) = self.consolidator {
                 c.enqueue_batch(ctx.consolidation_tasks);
+            }
+            if let Some(t0) = t_c {
+                self.cost_metrics.phase_consolidator_enq_ns.fetch_add(
+                    t0.elapsed().as_nanos() as u64,
+                    std::sync::atomic::Ordering::Relaxed,
+                );
             }
         }
 
@@ -878,8 +1002,18 @@ impl<H: Hasher> HOTTree<H> {
         // Update root_ref to Real
         self.root_ref = final_root_id.map(NodeRef::Real);
 
-        // Clean up replaced old node cache
-        self.cleanup_replaced_cache();
+        // Clean up replaced old node cache (under d1 already done before internal layer)
+        #[cfg(not(feature = "d1"))]
+        {
+            let t_clean = track_phases.then(std::time::Instant::now);
+            self.cleanup_replaced_cache();
+            if let Some(t0) = t_clean {
+                self.cost_metrics.phase_cache_update_ns.fetch_add(
+                    t0.elapsed().as_nanos() as u64,
+                    std::sync::atomic::Ordering::Relaxed,
+                );
+            }
+        }
 
         // Verify pending_nodes drained empty, clean up real_to_temp
         debug_assert!(
@@ -908,6 +1042,10 @@ impl<H: Hasher> HOTTree<H> {
     /// Calls `commit_deferred_write_buffer()` to process pending nodes,
     /// then executes flush based on configuration. Skips flush for empty commits (no actual writes).
     fn commit_deferred(&mut self) -> Result<Option<NodeId>> {
+        let track_phases = self
+            .cost_metrics
+            .phase_timing_enabled
+            .load(std::sync::atomic::Ordering::Relaxed);
         let (result, did_write) = self.commit_deferred_write_buffer()?;
 
         // Skip flush for empty commits
@@ -916,6 +1054,7 @@ impl<H: Hasher> HOTTree<H> {
         }
 
         // Decide whether to execute flush based on flush_interval
+        let t_fl = track_phases.then(std::time::Instant::now);
         #[cfg(feature = "async-flush")]
         {
             self.unflushed_epochs += 1;
@@ -931,6 +1070,12 @@ impl<H: Hasher> HOTTree<H> {
             self.db
                 .flush()
                 .map_err(|e| StoreError::StorageError(e.to_string()))?;
+        }
+        if let Some(t0) = t_fl {
+            self.cost_metrics.phase_db_write_ns.fetch_add(
+                t0.elapsed().as_nanos() as u64,
+                std::sync::atomic::Ordering::Relaxed,
+            );
         }
 
         Ok(result)

@@ -38,7 +38,7 @@ impl<H: Hasher> HOTTree<H> {
         #[cfg(feature = "d1")]
         if self.is_temp_delta(tid) {
             let delta = self.get_pending_delta(tid).ok_or(StoreError::NotFound)?;
-            let node_ref_search = delta.full_override.as_ref().unwrap_or(&delta.base);
+            let node_ref_search = delta.full_override.as_deref().unwrap_or(&delta.base);
             let result = node_ref_search.search(key);
             let child_ref = delta.child(result.index);
             return self.lookup_by_ref(&child_ref, key);

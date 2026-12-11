@@ -73,7 +73,8 @@ pub use self::traits::AsKeyedHashDB;
 pub use self::traits::KeyedHashDB;
 
 pub use self::hasher::{
-    reset_mpt_metrics, set_mpt_metrics_enabled, snapshot_mpt_metrics, CountingKeccakHasher, DBHasher,
+    reset_mpt_metrics, set_mpt_metrics_enabled, set_mpt_trace_enabled, snapshot_mpt_metrics,
+    take_mpt_trace_nodes, CountingKeccakHasher, DBHasher,
 };
 /// Journal database operating strategy.
 #[derive(Debug, PartialEq, Clone, Copy)]

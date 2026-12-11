@@ -127,6 +127,9 @@ impl<H: Hasher> HOTTree<H> {
             };
 
             #[cfg(feature = "d1")]
+            let parent_was_temp = matches!(entry.node_ref, NodeRef::Temp(_));
+
+            #[cfg(feature = "d1")]
             let parent_tid = self.ensure_pending_delta(&entry.node_ref)?;
             #[cfg(not(feature = "d1"))]
             let parent_tid = self.ensure_pending(&entry.node_ref)?;
@@ -136,6 +139,7 @@ impl<H: Hasher> HOTTree<H> {
             #[cfg(feature = "d1")]
             if self.is_temp_delta(parent_tid) {
                 let delta_mut = self.get_pending_delta_mut(parent_tid).unwrap();
+                let prev_h = delta_mut.effective_height();
                 let new_lc = if leaf_count_delta != 0 {
                     let old_count = delta_mut.child_leaf_count(entry.child_index) as i32;
                     Some((old_count + leaf_count_delta).max(0) as u32)
@@ -143,6 +147,9 @@ impl<H: Hasher> HOTTree<H> {
                     None
                 };
                 delta_mut.set_child(entry.child_index, child_ref, new_lc, child_height);
+                if leaf_count_delta == 0 && parent_was_temp && delta_mut.effective_height() == prev_h {
+                    return Ok(());
+                }
                 child_ref = NodeRef::Temp(parent_tid);
                 continue;
             }

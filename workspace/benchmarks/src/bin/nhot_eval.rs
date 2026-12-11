@@ -3,19 +3,21 @@
 
 use std::collections::{HashMap, HashSet};
 use std::convert::TryInto;
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
 
+use asb_authdb::mpt_proof::{decode_node, MPTNode};
 use cfx_kvdb_rocksdb::{CompactionProfile, Database, DatabaseConfig};
 use ethereum_types::H256;
 use hash_db::Hasher as HashDbHasher;
 use kvdb::{DBKey, DBOp, DBTransaction, KeyValueDB};
 use parity_journaldb::{
-    reset_mpt_metrics, set_mpt_metrics_enabled, snapshot_mpt_metrics, Algorithm, DBHasher,
+    reset_mpt_metrics, set_mpt_metrics_enabled, set_mpt_trace_enabled, snapshot_mpt_metrics,
+    take_mpt_trace_nodes, Algorithm, DBHasher,
 };
 use patricia_trie_ethereum::RlpNodeCodec;
 use persistent_hot::hash::{Hasher, Keccak256Hasher};
@@ -33,6 +35,7 @@ mod nhot_suites;
 const UNIT_GAS_DEFAULT: u64 = 60_000_000;
 const ATTACK_GAS_PER_WRITE: u64 = 7_750;
 const ATTACK_WRITES_DEFAULT: usize = (UNIT_GAS_DEFAULT / ATTACK_GAS_PER_WRITE) as usize; // 7741
+const GIT_COMMIT: &str = env!("NHOT_GIT_COMMIT");
 
 type TrieDBMut<'db> = trie_db::TrieDBMut<'db, DBHasher, RlpNodeCodec<DBHasher>>;
 
@@ -327,36 +330,28 @@ fn run_build_checkpoint(args: &[String]) {
     match scheme.as_str() {
         "hot" => {
             println!(
-                "[Checkpoint HOT k={} keccak] Building {} keys into {:?} (cache={}MB)...",
+                "[Checkpoint HOT k={} keccak] Building {} keys in 1 commit into {:?} (cache={}MB)...",
                 MAX_FANOUT, num_keys, db_dir, cache_mb
             );
             let mut tree = HOTTree::<Keccak256Hasher>::with_mode(kv, 0, HashingMode::Deferred)
-                .with_commit_cache_policy(CommitCachePolicy::NodesOnly);
+                .with_commit_cache_policy(CommitCachePolicy::None);
             tree.cost_metrics.enabled.store(false, Ordering::Relaxed);
-            let batch_size = 250_000u64;
-            let mut inserted = 0u64;
-            let mut epoch = 0u64;
-            while inserted < num_keys {
-                let end = (inserted + batch_size).min(num_keys);
-                for k_id in inserted..end {
-                    let key = synthetic_holder_key(&prefix16, k_id);
-                    let mut val = [0u8; 32];
-                    val[24..32].copy_from_slice(&(k_id + 1000).to_be_bytes());
-                    tree.insert(&key, val.to_vec()).expect("insert ok");
-                }
-                tree.commit(epoch).expect("commit ok");
-                epoch += 1;
-                inserted = end;
-                if epoch % 4 == 0 || inserted == num_keys {
+            for k_id in 0..num_keys {
+                let key = synthetic_holder_key(&prefix16, k_id);
+                let mut val = [0u8; 32];
+                val[24..32].copy_from_slice(&(k_id + 1000).to_be_bytes());
+                tree.insert(&key, val.to_vec()).expect("insert ok");
+                if (k_id + 1) % 1_000_000 == 0 || k_id + 1 == num_keys {
                     println!(
-                        "  [HOT] committed {}/{} keys in {:.1}s",
-                        inserted,
+                        "  [HOT] inserted {}/{} keys in {:.1}s",
+                        k_id + 1,
                         num_keys,
                         t0.elapsed().as_secs_f64()
                     );
                 }
             }
-            db.flush_memtables().expect("flush memtables");
+            tree.commit(0).expect("commit ok");
+            db.compact_all().expect("compact_all");
             let root_id = tree.root_id.expect("root_id");
             write_hot_checkpoint_meta(&db_dir, num_keys, tree.version, &root_id);
             println!(
@@ -415,7 +410,7 @@ fn run_build_checkpoint(args: &[String]) {
             });
             jdb.backing().write(root_batch).unwrap();
             jdb.flush();
-            db.flush_memtables().expect("flush memtables");
+            db.compact_all().expect("compact_all");
             write_mpt_checkpoint_meta(&db_dir, num_keys, epoch as u64, root);
             println!(
                 "[Checkpoint MPT] Done in {:.2}s (root={})",
@@ -955,7 +950,8 @@ fn run_e1_walk(args: &[String]) {
         .map(|h| format!("{}", level_counts[h]))
         .collect();
     let json = format!(
-        "{{\n  \"num_keys\": {},\n  \"max_fanout\": {},\n  \"hMeas\": {},\n  \"phiMeas\": {:.6},\n  \"occA\": {:.6},\n  \"occB\": {:.6},\n  \"occC\": {:.6},\n  \"occD\": {:.6},\n  \"occE\": {:.6},\n  \"occF\": {:.6},\n  \"occG\": {:.6},\n  \"histFull\": {:.6},\n  \"occ_sum\": {:.6},\n  \"piFull_strict\": {:.6},\n  \"piFull_any_fill\": {:.6},\n  \"hist_key_weighted_m31\": {:.6},\n  \"total_internal_nodes\": {},\n  \"bottom_nodes\": {},\n  \"bottom_bins\": {:?},\n  \"n_by_height\": [{}]\n}}\n",
+        "{{\n  \"commit\": \"{}\",\n  \"num_keys\": {},\n  \"max_fanout\": {},\n  \"hMeas\": {},\n  \"phiMeas\": {:.6},\n  \"occA\": {:.6},\n  \"occB\": {:.6},\n  \"occC\": {:.6},\n  \"occD\": {:.6},\n  \"occE\": {:.6},\n  \"occF\": {:.6},\n  \"occG\": {:.6},\n  \"histFull\": {:.6},\n  \"occ_sum\": {:.6},\n  \"piFull_strict\": {:.6},\n  \"piFull_any_fill\": {:.6},\n  \"hist_key_weighted_m31\": {:.6},\n  \"total_internal_nodes\": {},\n  \"bottom_nodes\": {},\n  \"bottom_bins\": {:?},\n  \"n_by_height\": [{}]\n}}\n",
+        GIT_COMMIT,
         num_keys,
         MAX_FANOUT,
         h_meas,
@@ -1098,7 +1094,7 @@ fn run_prepare_attack(args: &[String]) {
             tree.insert(k, Keccak256Hasher::hash(k).to_vec()).unwrap();
         }
         tree.commit(v10).unwrap();
-        db.flush_memtables().unwrap();
+        db.compact_all().unwrap();
         let rid = tree.root_id.unwrap();
         write_hot_checkpoint_meta(&hot_10m_atk_dir, n10 + atk_keys.len() as u64, tree.version, &rid);
 
@@ -1173,7 +1169,7 @@ fn run_prepare_attack(args: &[String]) {
             });
             jdb.backing().write(root_batch).unwrap();
             jdb.flush();
-            db.flush_memtables().unwrap();
+            db.compact_all().unwrap();
             write_mpt_checkpoint_meta(
                 &mpt_10m_atk_dir,
                 mn10 + atk_keys.len() as u64,
@@ -1184,8 +1180,8 @@ fn run_prepare_attack(args: &[String]) {
     }
 
     let json = format!(
-        "{{\n  \"max_fanout\": {},\n  \"setupFull\": {:.6},\n  \"dirtyLOne\": {},\n  \"dirtyLTwo\": {},\n  \"dirtyLThree\": {},\n  \"probe_bMAdv\": {:.3},\n  \"probe_hMAdv\": {:.3}\n}}\n",
-        MAX_FANOUT, setup_full, dirty_l1, dirty_l2, dirty_l3, probe_b, probe_p
+        "{{\n  \"commit\": \"{}\",\n  \"max_fanout\": {},\n  \"setupFull\": {:.6},\n  \"dirtyLOne\": {},\n  \"dirtyLTwo\": {},\n  \"dirtyLThree\": {},\n  \"probe_bMAdv\": {:.3},\n  \"probe_hMAdv\": {:.3}\n}}\n",
+        GIT_COMMIT, MAX_FANOUT, setup_full, dirty_l1, dirty_l2, dirty_l3, probe_b, probe_p
     );
     fs::write(&out_json, &json).expect("write setup_and_dirty.json");
     println!("[PrepareAttack] {}", json.trim());
@@ -1237,7 +1233,7 @@ fn run_single_hot(
     unit_writes: usize,
     cache_mb: usize,
     raw_unit_file: &mut BufWriter<File>,
-) -> (f64, f64, f64, f64, f64) {
+) -> (f64, f64, f64, f64, f64, f64, u64, u64, u64, u64) {
     clone_rocksdb_checkpoint(ckpt_dir, work_dir);
     drop_os_page_cache();
 
@@ -1313,17 +1309,30 @@ fn run_single_hot(
             t_vec.push(total_ms);
 
             let line = format!(
-                "{{\"round\":{},\"scheme\":\"mhot\",\"workload\":\"{:?}\",\"unit\":{},\"writes\":{},\"bytes_per_write\":{:.3},\"perms_per_write\":{:.3},\"commit_ms\":{:.3},\"total_ms\":{:.3}}}\n",
-                round, wk, u_idx, unit_writes, b_pw, p_pw, commit_ms, total_ms
+                "{{\"commit\":\"{}\",\"round\":{},\"scheme\":\"mhot\",\"workload\":\"{:?}\",\"unit\":{},\"writes\":{},\"bytes_per_write\":{:.3},\"perms_per_write\":{:.3},\"commit_ms\":{:.3},\"total_ms\":{:.3}}}\n",
+                GIT_COMMIT, round, wk, u_idx, unit_writes, b_pw, p_pw, commit_ms, total_ms
             );
             raw_unit_file.write_all(line.as_bytes()).unwrap();
         }
     }
 
     db.flush_memtables().unwrap();
+    db.wait_for_compactions();
     let st = db.get_and_reset_storage_layer_stats();
     let wa = st.write_amplification();
-    (median_f64(&b_vec), median_f64(&p_vec), median_f64(&c_vec), median_f64(&t_vec), wa)
+    let wa_wal = st.write_amplification_with_wal();
+    (
+        median_f64(&b_vec),
+        median_f64(&p_vec),
+        median_f64(&c_vec),
+        median_f64(&t_vec),
+        wa,
+        wa_wal,
+        st.bytes_written,
+        st.flush_write_bytes,
+        st.compact_write_bytes,
+        st.wal_file_bytes,
+    )
 }
 
 fn run_single_mpt(
@@ -1336,7 +1345,7 @@ fn run_single_mpt(
     unit_writes: usize,
     cache_mb: usize,
     raw_unit_file: &mut BufWriter<File>,
-) -> (f64, f64, f64, f64, f64) {
+) -> (f64, f64, f64, f64, f64, f64, u64, u64, u64, u64) {
     clone_rocksdb_checkpoint(ckpt_dir, work_dir);
     drop_os_page_cache();
 
@@ -1415,18 +1424,45 @@ fn run_single_mpt(
             c_vec.push(commit_ms);
 
             let line = format!(
-                "{{\"round\":{},\"scheme\":\"mpt\",\"workload\":\"{:?}\",\"unit\":{},\"writes\":{},\"bytes_per_write\":{:.3},\"perms_per_write\":{:.3},\"commit_ms\":{:.3},\"total_ms\":{:.3}}}\n",
-                round, wk, u_idx, unit_writes, b_pw, p_pw, commit_ms, commit_ms
+                "{{\"commit\":\"{}\",\"round\":{},\"scheme\":\"mpt\",\"workload\":\"{:?}\",\"unit\":{},\"writes\":{},\"bytes_per_write\":{:.3},\"perms_per_write\":{:.3},\"commit_ms\":{:.3},\"total_ms\":{:.3}}}\n",
+                GIT_COMMIT, round, wk, u_idx, unit_writes, b_pw, p_pw, commit_ms, commit_ms
             );
             raw_unit_file.write_all(line.as_bytes()).unwrap();
         }
     }
 
     db.flush_memtables().unwrap();
+    db.wait_for_compactions();
     let st = db.get_and_reset_storage_layer_stats();
     let wa = st.write_amplification();
+    let wa_wal = st.write_amplification_with_wal();
     let c_med = median_f64(&c_vec);
-    (median_f64(&b_vec), median_f64(&p_vec), c_med, c_med, wa)
+    (
+        median_f64(&b_vec),
+        median_f64(&p_vec),
+        c_med,
+        c_med,
+        wa,
+        wa_wal,
+        st.bytes_written,
+        st.flush_write_bytes,
+        st.compact_write_bytes,
+        st.wal_file_bytes,
+    )
+}
+
+fn open_out_file(path: &Path, append: bool) -> BufWriter<File> {
+    if append {
+        BufWriter::new(
+            OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+                .expect("open append jsonl"),
+        )
+    } else {
+        BufWriter::new(File::create(path).expect("create jsonl"))
+    }
 }
 
 fn run_e4(args: &[String]) {
@@ -1437,6 +1473,8 @@ fn run_e4(args: &[String]) {
     let mut rounds: usize = 10;
     let mut units: usize = 20;
     let mut cache_mb: usize = 2048;
+    let mut round_only: Option<usize> = None;
+    let mut append = false;
 
     let mut i = 0;
     while i < args.len() {
@@ -1469,16 +1507,22 @@ fn run_e4(args: &[String]) {
                 cache_mb = args[i + 1].parse().expect("cache-mb");
                 i += 2;
             }
+            "--round-only" => {
+                round_only = Some(args[i + 1].parse().expect("round-only"));
+                i += 2;
+            }
+            "--append" => {
+                append = true;
+                i += 1;
+            }
             other => panic!("Unknown flag for run-e4: {}", other),
         }
     }
 
     fs::create_dir_all(&out_dir).unwrap();
     let atk_keys = load_attack_slots(&attack_bin);
-    let mut raw_unit_file =
-        BufWriter::new(File::create(out_dir.join("e4_units_raw.jsonl")).expect("create raw unit jsonl"));
-    let mut round_file =
-        BufWriter::new(File::create(out_dir.join("e4_rounds_summary.jsonl")).expect("create round jsonl"));
+    let mut raw_unit_file = open_out_file(&out_dir.join("e4_units_raw.jsonl"), append);
+    let mut round_file = open_out_file(&out_dir.join("e4_rounds_summary.jsonl"), append);
 
     let configs = [
         (Scheme::Mpt, Wk::Uniform),
@@ -1487,7 +1531,9 @@ fn run_e4(args: &[String]) {
         (Scheme::Mhot, Wk::Attack),
     ];
 
-    for round in 1..=rounds {
+    let r_start = round_only.unwrap_or(1);
+    let r_end = round_only.unwrap_or(rounds);
+    for round in r_start..=r_end {
         // Interleaved round-by-round order with deterministic seed = round (Supp S5)
         let mut order = configs.to_vec();
         let mut rng = 0x5EED_0000_0000u64 ^ (round as u64);
@@ -1498,7 +1544,7 @@ fn run_e4(args: &[String]) {
 
         println!("[E4 Round {}/{}] Order: {:?}", round, rounds, order);
         for (scheme, wk) in order {
-            let (b, p, c, t_ms, wa) = match (scheme, wk) {
+            let (b, p, c, t_ms, wa, wa_wal, bw, fb, cb, wb) = match (scheme, wk) {
                 (Scheme::Mhot, Wk::Uniform) => run_single_hot(
                     &ckpt_root.join("hot_k32_10m"),
                     &work_dir,
@@ -1553,13 +1599,13 @@ fn run_e4(args: &[String]) {
                 Wk::Attack => "attack",
             };
             let line = format!(
-                "{{\"round\":{},\"scheme\":\"{}\",\"workload\":\"{}\",\"bytes_per_write\":{:.3},\"perms_per_write\":{:.3},\"commit_ms\":{:.3},\"total_ms\":{:.3},\"wa\":{:.4}}}\n",
-                round, sname, wname, b, p, c, t_ms, wa
+                "{{\"commit\":\"{}\",\"round\":{},\"scheme\":\"{}\",\"workload\":\"{}\",\"bytes_per_write\":{:.3},\"perms_per_write\":{:.3},\"commit_ms\":{:.3},\"total_ms\":{:.3},\"wa\":{:.4},\"wa_with_wal\":{:.4},\"bytes_written\":{},\"flush_write_bytes\":{},\"compact_write_bytes\":{},\"wal_file_bytes\":{}}}\n",
+                GIT_COMMIT, round, sname, wname, b, p, c, t_ms, wa, wa_wal, bw, fb, cb, wb
             );
             round_file.write_all(line.as_bytes()).unwrap();
             println!(
-                "  -> r={:2} {:4} {:7}: b={:.1} B/w, h={:.2} perms/w, c={:.2} ms, total={:.2} ms, wa={:.3}",
-                round, sname, wname, b, p, c, t_ms, wa
+                "  -> r={:2} {:4} {:7}: b={:.1} B/w, h={:.2} perms/w, c={:.2} ms, total={:.2} ms, wa={:.3} (with_wal={:.3})",
+                round, sname, wname, b, p, c, t_ms, wa, wa_wal
             );
         }
         round_file.flush().unwrap();
@@ -1569,34 +1615,278 @@ fn run_e4(args: &[String]) {
 }
 
 // ============================================================================
-// Subcommand: run-linearity (K5.1: 0.5x, 1x, 2x writes)
+// Subcommand: audit-single-write (VĐ-03 hand audit MPT vs MHOT on 1M state)
 // ============================================================================
+
+fn run_audit_single_write(args: &[String]) {
+    let mut ckpt_root = PathBuf::from("/home/unean/kiet_nhot_work/checkpoints");
+    let mut work_dir = PathBuf::from("/home/unean/kiet_nhot_work/tmp/audit_sw");
+    let mut out_json = PathBuf::from("../results/raw/E4/audit_single_write.json");
+    let mut cache_mb: usize = 512;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--ckpt-root" => { ckpt_root = PathBuf::from(&args[i + 1]); i += 2; }
+            "--work-dir" => { work_dir = PathBuf::from(&args[i + 1]); i += 2; }
+            "--out-json" => { out_json = PathBuf::from(&args[i + 1]); i += 2; }
+            "--cache-mb" => { cache_mb = args[i + 1].parse().unwrap(); i += 2; }
+            other => panic!("Unknown flag for audit-single-write: {}", other),
+        }
+    }
+    if let Some(p) = out_json.parent() { fs::create_dir_all(p).unwrap(); }
+    let prefix16 = weth_prefix16();
+    let target_key = synthetic_holder_key(&prefix16, 42);
+    let new_val = [0xABu8; 32];
+
+    // 1) MPT single existing-key write audit
+    let mpt_work = work_dir.join("mpt");
+    clone_rocksdb_checkpoint(&ckpt_root.join("mpt_1m"), &mpt_work);
+    let (mpt_nodes_json, mpt_manual_b, mpt_manual_p, mpt_ctr_b, mpt_ctr_p) = {
+        let (_n, mv, mut mroot) = load_mpt_checkpoint_meta(&ckpt_root.join("mpt_1m"));
+        let db = open_rocksdb(&mpt_work, cache_mb);
+        let kv: Arc<dyn KeyValueDB> = Arc::clone(&db) as Arc<dyn KeyValueDB>;
+        let mut jdb = parity_journaldb::new(kv, Algorithm::OverlayRecent, 0);
+
+        reset_mpt_metrics();
+        set_mpt_trace_enabled(true);
+        set_mpt_metrics_enabled(true);
+        {
+            let hash_db = jdb.as_hash_db_mut();
+            let mut trie = TrieDBMut::from_existing(hash_db, &mut mroot).unwrap();
+            trie.insert(&target_key, &new_val).unwrap();
+        }
+        set_mpt_metrics_enabled(false);
+        set_mpt_trace_enabled(false);
+        let traced = take_mpt_trace_nodes();
+        let (ctr_b, ctr_p) = snapshot_mpt_metrics();
+
+        let mut batch = DBTransaction::new();
+        jdb.journal_under(&mut batch, mv, &epoch_hash(mv as usize)).unwrap();
+        jdb.mark_canonical(&mut batch, mv, &epoch_hash(mv as usize)).unwrap();
+        let _ = batch;
+
+        let mut manual_b = 0u64;
+        let mut manual_p = 0u64;
+        let mut node_entries = Vec::new();
+        for (idx, raw) in traced.iter().enumerate() {
+            let rlp_len = raw.len() as u64;
+            let moved = 3 * rlp_len;
+            let perms = (rlp_len + 136) / 136;
+            manual_b += moved;
+            manual_p += perms;
+            let kind = match decode_node(raw) {
+                Ok(MPTNode::Empty) => "Empty",
+                Ok(MPTNode::Leaf { .. }) => "Leaf",
+                Ok(MPTNode::Extension { .. }) => "Extension",
+                Ok(MPTNode::Branch { .. }) => "Branch",
+                Err(_) => "Invalid",
+            };
+            node_entries.push(format!(
+                "{{\"idx\":{},\"kind\":\"{}\",\"rlp_len\":{},\"moved_bytes_3x\":{},\"perms\":{}}}",
+                idx, kind, rlp_len, moved, perms
+            ));
+        }
+        assert_eq!(manual_b, ctr_b, "MPT manual bytes != counter bytes");
+        assert_eq!(manual_p, ctr_p, "MPT manual perms != counter perms");
+        println!(
+            "[AuditSingleWrite MPT] {} hashed nodes, manual={} B / {} perms == counter={} B / {} perms",
+            traced.len(), manual_b, manual_p, ctr_b, ctr_p
+        );
+        (node_entries.join(", "), manual_b, manual_p, ctr_b, ctr_p)
+    };
+
+    // 2) MHOT single existing-key write audit on 1M state
+    let hot_work = work_dir.join("hot");
+    clone_rocksdb_checkpoint(&ckpt_root.join("hot_k32_1m"), &hot_work);
+    let (hot_nodes_json, hot_manual_b, hot_manual_p, hot_ctr_b, hot_ctr_p) = {
+        let (_n, hv, hrid) = load_hot_checkpoint_meta(&ckpt_root.join("hot_k32_1m"));
+        let db = open_rocksdb(&hot_work, cache_mb);
+        let kv: Arc<dyn KeyValueDB> = Arc::clone(&db) as Arc<dyn KeyValueDB>;
+        let mut tree = HOTTree::<Keccak256Hasher>::with_mode(kv, 0, HashingMode::Deferred)
+            .with_commit_cache_policy(CommitCachePolicy::All);
+        tree.root_id = Some(hrid);
+        tree.version = hv;
+
+        // Walk path before write to capture (height, m) of every node along the path
+        let mut path_info: Vec<(u8, usize)> = Vec::new();
+        {
+            let mut cur = hrid;
+            loop {
+                let n = tree.get_node(&cur).unwrap().unwrap();
+                path_info.push((n.height, n.len()));
+                let res = n.search(&target_key);
+                match n.children[res.index] {
+                    NodeRef::Real(cid) if cid.is_internal() => cur = cid,
+                    _ => break,
+                }
+            }
+        }
+        path_info.reverse(); // bottom-to-top, matching commit order
+
+        tree.cost_metrics.reset();
+        tree.cost_metrics.enabled.store(true, Ordering::Relaxed);
+        tree.insert(&target_key, new_val.to_vec()).unwrap();
+        tree.commit(hv).unwrap();
+        let snap = tree.cost_metrics.snapshot();
+
+        let mut manual_b = 0u64;
+        let mut manual_p = 0u64;
+        let mut entries = Vec::new();
+        let spk_stride = std::mem::size_of::<persistent_hot::node::PartialKey>();
+        for (h, m) in &path_info {
+            let bm = 80 + 48 * (*m as u64);
+            let moved = 3 * bm;
+            let cmr_p = (m.next_power_of_two() - 1) as u64;
+            let content_len = 64 + (spk_stride + 4) * (*m);
+            let cont_p = ((content_len as u64) + 136) / 136;
+            let perms = cmr_p + cont_p;
+            manual_b += moved;
+            manual_p += perms;
+            entries.push(format!(
+                "{{\"height\":{},\"m\":{},\"B_m\":{},\"moved_bytes_3x\":{},\"cmr_perms\":{},\"content_perms\":{},\"total_perms\":{}}}",
+                h, m, bm, moved, cmr_p, cont_p, perms
+            ));
+        }
+        assert_eq!(manual_b, snap.payload_bytes, "MHOT manual bytes != counter bytes");
+        assert_eq!(manual_p, snap.keccak_perms, "MHOT manual perms != counter perms");
+        println!(
+            "[AuditSingleWrite MHOT] {} dirty nodes, manual={} B / {} perms == counter={} B / {} perms",
+            path_info.len(), manual_b, manual_p, snap.payload_bytes, snap.keccak_perms
+        );
+        (entries.join(", "), manual_b, manual_p, snap.payload_bytes, snap.keccak_perms)
+    };
+    let _ = fs::remove_dir_all(&work_dir);
+
+    let json = format!(
+        "{{\n  \"commit\": \"{}\",\n  \"mpt\": {{\"nodes\": [{}], \"manual_bytes\": {}, \"manual_perms\": {}, \"counter_bytes\": {}, \"counter_perms\": {}}},\n  \"mhot\": {{\"nodes\": [{}], \"manual_bytes\": {}, \"manual_perms\": {}, \"counter_bytes\": {}, \"counter_perms\": {}}}\n}}\n",
+        GIT_COMMIT, mpt_nodes_json, mpt_manual_b, mpt_manual_p, mpt_ctr_b, mpt_ctr_p, hot_nodes_json, hot_manual_b, hot_manual_p, hot_ctr_b, hot_ctr_p
+    );
+    fs::write(&out_json, json).unwrap();
+}
+
+// ============================================================================
+// Subcommand: run-linearity (K5.1: 0.5x, 1x, 2x writes across all schemes, warm)
+// ============================================================================
+
+fn run_single_hot_warm_linearity(
+    ckpt_dir: &Path,
+    work_dir: &Path,
+    round: usize,
+    units: usize,
+    unit_writes: usize,
+    cache_mb: usize,
+) -> f64 {
+    clone_rocksdb_checkpoint(ckpt_dir, work_dir);
+    let (num_keys, base_ver, root_id) = load_hot_checkpoint_meta(ckpt_dir);
+    let prefix16 = weth_prefix16();
+    let db = open_rocksdb(work_dir, cache_mb);
+    let kv: Arc<dyn KeyValueDB> = Arc::clone(&db) as Arc<dyn KeyValueDB>;
+    let mut tree = HOTTree::<Keccak256Hasher>::with_mode(kv, 0, HashingMode::Deferred)
+        .with_commit_cache_policy(CommitCachePolicy::All);
+    #[cfg(feature = "d3")]
+    {
+        tree = tree.with_chain_limit(8);
+    }
+    tree.root_id = Some(root_id);
+    tree.version = base_ver;
+    tree.cost_metrics.enabled.store(false, Ordering::Relaxed);
+
+    // Warm full working set / internal nodes before timing 0.5x, 1x, 2x units
+    let warmup_units = 20usize;
+    let total_units = warmup_units + units;
+    let mut prng: u64 = 0x9E37_79B9_7F4A_7C15u64 ^ ((round as u64) << 32) ^ 0x4444;
+    let mut batches: Vec<Vec<([u8; 32], [u8; 32])>> = Vec::with_capacity(total_units);
+    for u_idx in 0..total_units {
+        let tag = ((round * 31 + u_idx + 1) & 0xfe) as u8 | 1;
+        batches.push(gen_uniform_writes(&mut prng, 10_000_000.min(num_keys), unit_writes, &prefix16, tag));
+    }
+
+    let mut c_vec = Vec::with_capacity(units);
+    for (u_idx, writes) in batches.into_iter().enumerate() {
+        for (k, v) in writes {
+            tree.insert(&k, v.to_vec()).expect("insert ok");
+        }
+        let tc = Instant::now();
+        tree.commit(base_ver + u_idx as u64).expect("commit ok");
+        let cms = tc.elapsed().as_secs_f64() * 1000.0;
+        if u_idx >= warmup_units {
+            c_vec.push(cms);
+        }
+    }
+    #[cfg(feature = "d3")]
+    tree.wait_consolidation();
+    median_f64(&c_vec)
+}
+
+fn run_single_mpt_warm_linearity(
+    ckpt_dir: &Path,
+    work_dir: &Path,
+    round: usize,
+    units: usize,
+    unit_writes: usize,
+    cache_mb: usize,
+) -> f64 {
+    clone_rocksdb_checkpoint(ckpt_dir, work_dir);
+    let (num_keys, base_ver, mut root) = load_mpt_checkpoint_meta(ckpt_dir);
+    let prefix16 = weth_prefix16();
+    let db = open_rocksdb(work_dir, cache_mb);
+    let kv: Arc<dyn KeyValueDB> = Arc::clone(&db) as Arc<dyn KeyValueDB>;
+    let mut jdb = parity_journaldb::new(kv, Algorithm::OverlayRecent, 0);
+    set_mpt_metrics_enabled(false);
+
+    let warmup_units = 20usize;
+    let total_units = warmup_units + units;
+    let mut prng: u64 = 0x9E37_79B9_7F4A_7C15u64 ^ ((round as u64) << 32) ^ 0x4444;
+    let mut batches: Vec<Vec<([u8; 32], [u8; 32])>> = Vec::with_capacity(total_units);
+    for u_idx in 0..total_units {
+        let tag = ((round * 31 + u_idx + 1) & 0xfe) as u8 | 1;
+        batches.push(gen_uniform_writes(&mut prng, 10_000_000.min(num_keys), unit_writes, &prefix16, tag));
+    }
+
+    let mut c_vec = Vec::with_capacity(units);
+    for (u_idx, writes) in batches.into_iter().enumerate() {
+        let t0 = Instant::now();
+        {
+            let hash_db = jdb.as_hash_db_mut();
+            let mut trie = TrieDBMut::from_existing(hash_db, &mut root).expect("TrieDBMut");
+            for (k, v) in &writes {
+                trie.insert(k, v).expect("mpt insert");
+            }
+        }
+        let epoch = base_ver as usize + u_idx;
+        let mut batch = DBTransaction::new();
+        jdb.journal_under(&mut batch, epoch as u64, &epoch_hash(epoch)).unwrap();
+        jdb.mark_canonical(&mut batch, epoch as u64, &epoch_hash(epoch)).unwrap();
+        jdb.backing().write(batch).unwrap();
+        jdb.flush();
+        let cms = t0.elapsed().as_secs_f64() * 1000.0;
+        if u_idx >= warmup_units {
+            c_vec.push(cms);
+        }
+    }
+    median_f64(&c_vec)
+}
 
 fn run_linearity(args: &[String]) {
     let mut ckpt_root = PathBuf::from("/home/unean/kiet_nhot_work/checkpoints");
     let mut work_dir = PathBuf::from("/home/unean/kiet_nhot_work/tmp/lin_run");
     let mut out_json = PathBuf::from("../results/raw/E4/linearity.json");
+    let mut mode = String::from("mhot_mpt"); // mhot_mpt | nhot
+    let mut rounds: usize = 5;
+    let mut units: usize = 10;
     let mut cache_mb: usize = 2048;
 
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--ckpt-root" => {
-                ckpt_root = PathBuf::from(&args[i + 1]);
-                i += 2;
-            }
-            "--work-dir" => {
-                work_dir = PathBuf::from(&args[i + 1]);
-                i += 2;
-            }
-            "--out-json" => {
-                out_json = PathBuf::from(&args[i + 1]);
-                i += 2;
-            }
-            "--cache-mb" => {
-                cache_mb = args[i + 1].parse().expect("cache-mb");
-                i += 2;
-            }
+            "--ckpt-root" => { ckpt_root = PathBuf::from(&args[i + 1]); i += 2; }
+            "--work-dir" => { work_dir = PathBuf::from(&args[i + 1]); i += 2; }
+            "--out-json" => { out_json = PathBuf::from(&args[i + 1]); i += 2; }
+            "--mode" => { mode = args[i + 1].clone(); i += 2; }
+            "--rounds" => { rounds = args[i + 1].parse().expect("rounds"); i += 2; }
+            "--units" => { units = args[i + 1].parse().expect("units"); i += 2; }
+            "--cache-mb" => { cache_mb = args[i + 1].parse().expect("cache-mb"); i += 2; }
             other => panic!("Unknown flag for run-linearity: {}", other),
         }
     }
@@ -1604,56 +1894,84 @@ fn run_linearity(args: &[String]) {
     if let Some(p) = out_json.parent() {
         fs::create_dir_all(p).unwrap();
     }
-    let dummy_sink = out_json.with_extension("units.jsonl");
-    let mut sink = BufWriter::new(File::create(&dummy_sink).unwrap());
     let scales = [
         ("0.5x", ATTACK_WRITES_DEFAULT / 2),
         ("1x", ATTACK_WRITES_DEFAULT),
         ("2x", ATTACK_WRITES_DEFAULT * 2),
     ];
 
+    let dev = |arr: &[f64]| -> f64 {
+        let d_half = (arr[0] / (0.5 * arr[1]) - 1.0).abs();
+        let d_two = (arr[2] / (2.0 * arr[1]) - 1.0).abs();
+        d_half.max(d_two)
+    };
+
+    if mode == "nhot" {
+        let mut nhot_c = Vec::new();
+        for (idx, (label, u)) in scales.iter().enumerate() {
+            let mut rvals = Vec::with_capacity(rounds);
+            for r in 1..=rounds {
+                rvals.push(run_single_hot_warm_linearity(
+                    &ckpt_root.join("hot_k32_10m"),
+                    &work_dir,
+                    100 + r * 10 + idx,
+                    units,
+                    *u,
+                    cache_mb,
+                ));
+            }
+            let cn = median_f64(&rvals);
+            println!("[Linearity N-HOT {} u={}] c={:.3} ms", label, u, cn);
+            nhot_c.push(cn);
+        }
+        let _ = fs::remove_dir_all(&work_dir);
+        let lin_n = dev(&nhot_c);
+        let json = format!(
+            "{{\n  \"commit\": \"{}\",\n  \"u_values\": [{}, {}, {}],\n  \"nhot_commit_ms\": [{:.3}, {:.3}, {:.3}],\n  \"linDev_nhot\": {:.6}\n}}\n",
+            GIT_COMMIT, scales[0].1, scales[1].1, scales[2].1, nhot_c[0], nhot_c[1], nhot_c[2], lin_n
+        );
+        fs::write(&out_json, json).expect("write linearity_nhot.json");
+        return;
+    }
+
     let mut mhot_c = Vec::new();
     let mut mpt_c = Vec::new();
     for (idx, (label, u)) in scales.iter().enumerate() {
-        let (_, _, cm, _, _) = run_single_hot(
-            &ckpt_root.join("hot_k32_10m"),
-            &work_dir,
-            &[],
-            Wk::Uniform,
-            100 + idx,
-            10,
-            *u,
-            cache_mb,
-            &mut sink,
-        );
-        let (_, _, cp, _, _) = run_single_mpt(
-            &ckpt_root.join("mpt_10m"),
-            &work_dir,
-            &[],
-            Wk::Uniform,
-            100 + idx,
-            10,
-            *u,
-            cache_mb,
-            &mut sink,
-        );
+        let mut mvals = Vec::with_capacity(rounds);
+        let mut pvals = Vec::with_capacity(rounds);
+        for r in 1..=rounds {
+            mvals.push(run_single_hot_warm_linearity(
+                &ckpt_root.join("hot_k32_10m"),
+                &work_dir,
+                100 + r * 10 + idx,
+                units,
+                *u,
+                cache_mb,
+            ));
+            pvals.push(run_single_mpt_warm_linearity(
+                &ckpt_root.join("mpt_10m"),
+                &work_dir,
+                100 + r * 10 + idx,
+                units,
+                *u,
+                cache_mb,
+            ));
+        }
+        let cm = median_f64(&mvals);
+        let cp = median_f64(&pvals);
         println!("[Linearity {} u={}] mhot_c={:.3} ms, mpt_c={:.3} ms", label, u, cm, cp);
         mhot_c.push(cm);
         mpt_c.push(cp);
     }
     let _ = fs::remove_dir_all(&work_dir);
 
-    let dev = |arr: &[f64]| -> f64 {
-        let d_half = (arr[0] / (0.5 * arr[1]) - 1.0).abs();
-        let d_two = (arr[2] / (2.0 * arr[1]) - 1.0).abs();
-        d_half.max(d_two)
-    };
     let lin_mhot = dev(&mhot_c);
     let lin_mpt = dev(&mpt_c);
     let lin_max = lin_mhot.max(lin_mpt);
 
     let json = format!(
-        "{{\n  \"u_values\": [{}, {}, {}],\n  \"mhot_commit_ms\": [{:.3}, {:.3}, {:.3}],\n  \"mpt_commit_ms\": [{:.3}, {:.3}, {:.3}],\n  \"linDev_mhot\": {:.6},\n  \"linDev_mpt\": {:.6},\n  \"linDev\": {:.6}\n}}\n",
+        "{{\n  \"commit\": \"{}\",\n  \"u_values\": [{}, {}, {}],\n  \"mhot_commit_ms\": [{:.3}, {:.3}, {:.3}],\n  \"mpt_commit_ms\": [{:.3}, {:.3}, {:.3}],\n  \"linDev_mhot\": {:.6},\n  \"linDev_mpt\": {:.6},\n  \"linDev\": {:.6}\n}}\n",
+        GIT_COMMIT,
         scales[0].1, scales[1].1, scales[2].1,
         mhot_c[0], mhot_c[1], mhot_c[2],
         mpt_c[0], mpt_c[1], mpt_c[2],
@@ -1672,6 +1990,7 @@ fn main() {
         "build-checkpoint" => run_build_checkpoint(&args[2..]),
         "e1-walk" => run_e1_walk(&args[2..]),
         "prepare-attack" => run_prepare_attack(&args[2..]),
+        "audit-single-write" => run_audit_single_write(&args[2..]),
         "run-e4" => run_e4(&args[2..]),
         "run-linearity" => run_linearity(&args[2..]),
         "e3-simrate" => nhot_suites::run_e3_simrate(&args[2..]),
@@ -1686,6 +2005,7 @@ fn main() {
         "run-fig5" => nhot_suites::run_fig5(&args[2..]),
         "run-e7-l" => nhot_suites::run_e7_l(&args[2..]),
         "run-e7-misc" => nhot_suites::run_e7_misc(&args[2..]),
+        "run-phase-profile" => nhot_suites::run_phase_profile(&args[2..]),
         other => {
             eprintln!("Unknown subcommand: {}", other);
             std::process::exit(1);

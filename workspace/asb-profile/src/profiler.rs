@@ -11,6 +11,7 @@ pub struct CommitProfileBreakdown {
     pub lru_samples: u64,
     pub search_samples: u64,
     pub hash_samples: u64,
+    pub rocksdb_samples: u64,
     pub other_samples: u64,
 }
 
@@ -132,17 +133,21 @@ pub fn profile_commit_closure<F: FnOnce()>(
         }
         out.commit_samples += count;
 
-        // Classify from innermost frame outward (leaf-most operation takes precedence)
+        // Classify from innermost frame outward (leaf-most operation takes precedence).
+        // Do NOT break early on generic `std::*` helper frames so outer `hashlink`/`S3Fifo`
+        // or `persistent_hot` operations classify accurately; record RocksDB I/O explicitly.
         let mut bucket = "other";
+        let mut saw_rocksdb = false;
         'outer: for name in &stack_names {
             if name.starts_with("rocksdb::")
-                || name.starts_with("std::")
-                || name.contains("rocksdb")
+                || name.contains("crocksdb")
+                || name.contains("cfx_kvdb_rocksdb")
                 || *name == "pread64"
                 || *name == "__write"
                 || *name == "__read"
+                || *name == "pwrite64"
             {
-                break 'outer;
+                saw_rocksdb = true;
             }
             if name.contains("keccak")
                 || name.contains("Keccak")
@@ -150,6 +155,7 @@ pub fn profile_commit_closure<F: FnOnce()>(
                 || name.contains("compute_children_merkle_root")
                 || name.contains("build_merkle_root")
                 || name.contains("blake3")
+                || name.contains("update_incremental")
             {
                 bucket = "hash";
                 break 'outer;
@@ -161,6 +167,7 @@ pub fn profile_commit_closure<F: FnOnce()>(
                 || name.contains("cleanup_replaced_cache")
                 || name.contains("node_cache")
                 || name.contains("leaf_cache")
+                || name.contains("get_cached_slot")
             {
                 bucket = "lru";
                 break 'outer;
@@ -182,16 +189,21 @@ pub fn profile_commit_closure<F: FnOnce()>(
                 || name.contains("to_bytes")
                 || name.contains("bincode")
                 || name.contains("alloc::alloc")
+                || name.contains("materialize")
             {
                 bucket = "clone";
                 break 'outer;
             }
+        }
+        if bucket == "other" && saw_rocksdb {
+            bucket = "rocksdb";
         }
         match bucket {
             "clone" => out.clone_move_samples += count,
             "lru" => out.lru_samples += count,
             "search" => out.search_samples += count,
             "hash" => out.hash_samples += count,
+            "rocksdb" => out.rocksdb_samples += count,
             _ => out.other_samples += count,
         }
     }

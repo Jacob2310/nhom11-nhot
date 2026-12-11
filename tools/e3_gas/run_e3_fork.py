@@ -3,9 +3,12 @@
 
 import json
 import os
+import statistics
 import subprocess
 import sys
 import time
+import urllib.request
+from collections import defaultdict
 from pathlib import Path
 
 FOUNDRY_BIN = "/home/unean/.foundry/bin"
@@ -86,9 +89,9 @@ def main():
         addr = deploy_out["deployedTo"]
         print(f"[E3] Deployed AttackE3 at {addr}")
 
-        # Setup 100 holders = 50 disjoint pairs (batches of 50 with --gas-limit to skip duplicate eth_estimateGas RPCs)
+        # Setup 1,000 holders = 500 disjoint pairs (batches of 50 with --gas-limit to skip duplicate eth_estimateGas RPCs)
         setup_gas_total = 0
-        for b_idx, salt_start in enumerate([0, 50]):
+        for b_idx, salt_start in enumerate(range(0, 1000, 50)):
             val = "1000000000000000000wei" if b_idx == 0 else "0wei"
             tx_json = json.loads(
                 run(
@@ -117,75 +120,131 @@ def main():
             setup_gas_total += g
             print(f"[E3] setupHolders({salt_start}, 50) gasUsed={g} ({g / 50:.1f} gas/holder)", flush=True)
 
-        # Attack 50 disjoint pairs = 100 cold storage writes (CREATE2 addresses derived in memory)
-        tx50 = json.loads(
-            run(
-                [
-                    "cast",
-                    "send",
-                    "--rpc-url",
-                    RPC_URL,
-                    "--private-key",
-                    ANVIL_PK,
-                    "--gas-limit",
-                    "5000000",
-                    "--timeout",
-                    "180",
-                    "--json",
-                    addr,
-                    "attackBatchCreate2(uint256,uint256)",
-                    "0",
-                    "50",
-                ]
-            )
-        )
-        g_atk_50 = int(tx50["gasUsed"], 16) if str(tx50["gasUsed"]).startswith("0x") else int(tx50["gasUsed"])
-        tx_hash = tx50["transactionHash"]
-        receipt = json.loads(run(["cast", "receipt", "--rpc-url", RPC_URL, "--json", tx_hash]))
+        # Attack 10 independent rounds of 50 disjoint pairs = 100 cold storage writes/round
         writes = 100
-        g_atk_meas = g_atk_50 / writes
-
-        tx50_b = json.loads(
-            run(
-                [
-                    "cast",
-                    "send",
-                    "--rpc-url",
-                    RPC_URL,
-                    "--private-key",
-                    ANVIL_PK,
-                    "--gas-limit",
-                    "5000000",
-                    "--timeout",
-                    "180",
-                    "--json",
-                    addr,
-                    "attackBatchCreate2(uint256,uint256)",
-                    "0",
-                    "50",
-                ]
+        tx_hashes = []
+        g_atk_runs = []
+        g_atk_totals = []
+        for r_idx in range(10):
+            salt_base = r_idx * 100
+            tx50 = json.loads(
+                run(
+                    [
+                        "cast",
+                        "send",
+                        "--rpc-url",
+                        RPC_URL,
+                        "--private-key",
+                        ANVIL_PK,
+                        "--gas-limit",
+                        "5000000",
+                        "--timeout",
+                        "180",
+                        "--json",
+                        addr,
+                        "attackBatchCreate2(uint256,uint256)",
+                        str(salt_base),
+                        "50",
+                    ]
+                )
             )
-        )
-        g_atk_50_b = int(tx50_b["gasUsed"], 16) if str(tx50_b["gasUsed"]).startswith("0x") else int(tx50_b["gasUsed"])
+            g_tot = int(tx50["gasUsed"], 16) if str(tx50["gasUsed"]).startswith("0x") else int(tx50["gasUsed"])
+            g_atk_totals.append(g_tot)
+            g_atk_runs.append(round(g_tot / writes, 2))
+            tx_hashes.append(tx50["transactionHash"])
+            print(f"[E3 round {r_idx + 1}/10] gasUsed={g_tot} -> {g_tot / writes:.2f} gas/write", flush=True)
 
+        tx_hash = tx_hashes[0]
+        receipt = json.loads(run(["cast", "receipt", "--rpc-url", RPC_URL, "--json", tx_hash]))
+        g_atk_meas = statistics.median(g_atk_runs)
+
+        # Opcode breakdown on tx_hashes[0] via Anvil debug_traceTransaction (plus cast run --trace log)
+        req_body = json.dumps({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "debug_traceTransaction",
+            "params": [tx_hash, {"disableStorage": True, "disableStack": True, "disableMemory": True}],
+        }).encode("utf-8")
+        req = urllib.request.Request(RPC_URL, data=req_body, headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            trace_resp = json.loads(resp.read().decode("utf-8"))
+        logs = trace_resp.get("result", {}).get("structLogs", [])
+        op_counts = defaultdict(int)
+        op_gas = defaultdict(int)
+        for step in logs:
+            op = step.get("op", "UNKNOWN")
+            op_counts[op] += 1
+            op_gas[op] += int(step.get("gasCost", 0))
+        cat_gas = defaultdict(int)
+        for op, gc in op_gas.items():
+            if op == "SSTORE":
+                cat = "SSTORE"
+            elif op == "SLOAD":
+                cat = "SLOAD"
+            elif op in ("CREATE", "CREATE2"):
+                cat = "CREATE2"
+            elif op in ("CALL", "STATICCALL", "DELEGATECALL", "CALLCODE"):
+                cat = "CALL_DISPATCH"
+            elif op in ("SHA3", "KECCAK256"):
+                cat = "KECCAK256"
+            else:
+                cat = "STACK_MEM_ALU"
+            cat_gas[cat] += gc
+        total_exec_gas = sum(cat_gas.values())
+        intrinsic_tx_gas = 21_000 + int(tx_json.get("effectiveGasPrice", 0) * 0)  # compute remainder from g_atk_totals[0]
+        intrinsic_rem = g_atk_totals[0] - total_exec_gas
+        op_breakdown = {
+            "tx_hash": tx_hash,
+            "attack_writes": writes,
+            "tx_gas_used": g_atk_totals[0],
+            "exec_opcode_gas_total": total_exec_gas,
+            "intrinsic_and_calldata_remainder": intrinsic_rem,
+            "per_write_gas_breakdown": {k: round(v / writes, 2) for k, v in sorted(cat_gas.items(), key=lambda kv: -kv[1])},
+            "top_opcodes": [
+                {"op": op, "count": op_counts[op], "gas": op_gas[op], "gas_per_write": round(op_gas[op] / writes, 2)}
+                for op in sorted(op_gas, key=lambda o: -op_gas[o])[:15]
+            ],
+            "supp_s3_baseline": 7750.0,
+            "measured_gAtkMeas": round(g_atk_meas, 2),
+        }
+        (out_dir / "e3_opcode_breakdown.json").write_text(json.dumps(op_breakdown, indent=2) + "\n", encoding="utf-8")
+        md = [
+            f"# E3 Opcode Breakdown (`tx={tx_hash}`)",
+            "",
+            f"- Total `gasUsed` (100 cold writes / 50 pairs): `{g_atk_totals[0]}` -> `{g_atk_totals[0] / writes:.2f}` gas/write (median over 10 batches: `{g_atk_meas:.2f}` vs `supp S3` `7750`)",
+            f"- Executed opcode gas: `{total_exec_gas}`, intrinsic/overhead diff: `{intrinsic_rem}`",
+            "",
+            "| Category | Total gas (100 writes) | Gas / write |",
+            "|---|---|---|",
+        ]
+        for cat, gv in sorted(cat_gas.items(), key=lambda kv: -kv[1]):
+            md.append(f"| `{cat}` | {gv} | {gv / writes:.2f} |")
+        (out_dir / "e3_opcode_breakdown.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+
+        commit = (
+            subprocess.check_output(["git", "-C", str(proj_dir.parents[1]), "rev-parse", "--short", "HEAD"])
+            .decode("utf-8")
+            .strip()
+        )
         result = {
+            "commit": commit,
             "fork_block": 19000000,
             "token": "WETH9 (0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2)",
             "contract": addr,
-            "setup_holders": 100,
+            "setup_holders": 1000,
             "setup_gas_total": setup_gas_total,
-            "setup_gas_per_holder": round(setup_gas_total / 100.0, 2),
-            "attack_pairs": 50,
-            "attack_writes": writes,
-            "attack_tx_gas_used": g_atk_50,
-            "attack_tx_gas_used_repeat": g_atk_50_b,
+            "setup_gas_per_holder": round(setup_gas_total / 1000.0, 2),
+            "attack_pairs_per_round": 50,
+            "attack_writes_per_round": writes,
+            "rounds": 10,
+            "attack_tx_gas_totals": g_atk_totals,
+            "gAtkMeas_runs": g_atk_runs,
             "gAtkMeas": round(g_atk_meas, 2),
-            "gAtkMeas_repeat": round(g_atk_50_b / writes, 2),
-            "tx_hash": tx_hash,
+            "tx_hashes": tx_hashes,
             "receipt_status": receipt.get("status"),
         }
         (out_dir / "e3_fork_gas.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-        print(f"[E3] gAtkMeas = {g_atk_meas:.2f} gas/write (repeat={g_atk_50_b / writes:.2f}, total {g_atk_50} gas / {writes} writes)", flush=True)
+        print(f"[E3] gAtkMeas = {g_atk_meas:.2f} gas/write (runs={g_atk_runs})", flush=True)
         if not (6500.0 <= g_atk_meas <= 9500.0):
             print(f"FAIL: gAtkMeas={g_atk_meas} outside [6500, 9500]", file=sys.stderr)
             sys.exit(2)

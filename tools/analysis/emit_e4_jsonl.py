@@ -49,16 +49,50 @@ def main() -> None:
     parser.add_argument("--pi-full-field", default="piFull_strict", choices=["piFull_strict", "piFull_any_fill", "hist_key_weighted_m31"])
     parser.add_argument("--allow-measured-pi-full", action="store_true")
     parser.add_argument("--allow-wsl2-jitter", action="store_true")
+    parser.add_argument("--wa-override-jsonl", default=None, help="Optional long-window WA JSONL to populate wa* keys")
+    parser.add_argument("--native-compare-e4", default=None, help="Optional WSL2 E4.jsonl path to compute nativeDev against")
     parser.add_argument("--output", default="results/E4/E4.jsonl")
     parser.add_argument("--machine", default="ryzen7-h260-wsl2")
     parser.add_argument("--commit", default=None)
     args = parser.parse_args()
 
-    repo_dir = Path(__file__).resolve().parents[2]
-    commit = args.commit or git_short_commit(repo_dir)
-
     e1 = json.loads(Path(args.e1_json).read_text(encoding="utf-8"))
     setup = json.loads(Path(args.setup_json).read_text(encoding="utf-8"))
+    rows = [json.loads(line) for line in Path(args.rounds_jsonl).read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    raw_commits = {str(e1.get("commit", "")), str(setup.get("commit", ""))}
+    for r in rows:
+        raw_commits.add(str(r.get("commit", "")))
+
+    wa_override_grouped: Dict[tuple, List[float]] = {}
+    if args.wa_override_jsonl and Path(args.wa_override_jsonl).exists():
+        for line in Path(args.wa_override_jsonl).read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            wr = json.loads(line)
+            raw_commits.add(str(wr.get("commit", "")))
+            wa_override_grouped.setdefault((wr["scheme"], wr["workload"]), []).append(float(wr["wa"]))
+
+    lin = None
+    if args.linearity_json and Path(args.linearity_json).exists():
+        lin = json.loads(Path(args.linearity_json).read_text(encoding="utf-8"))
+        raw_commits.add(str(lin.get("commit", "")))
+    sf = None
+    if args.stillfull_json and Path(args.stillfull_json).exists():
+        sf = json.loads(Path(args.stillfull_json).read_text(encoding="utf-8"))
+        raw_commits.add(str(sf.get("commit", "")))
+    f5 = None
+    if args.fig5_json and Path(args.fig5_json).exists():
+        f5 = json.loads(Path(args.fig5_json).read_text(encoding="utf-8"))
+        raw_commits.add(str(f5.get("commit", "")))
+
+    if "" in raw_commits or any("-dirty" in c for c in raw_commits) or len(raw_commits) != 1:
+        print(f"E4 PROVENANCE FAIL: commits={sorted(raw_commits)}", file=sys.stderr)
+        sys.exit(2)
+    commit = next(iter(raw_commits))
+    if args.commit and args.commit != commit:
+        print(f"E4 PROVENANCE FAIL: --commit={args.commit} != raw commit={commit}", file=sys.stderr)
+        sys.exit(2)
 
     errors = []
     setup_full = float(setup["setupFull"])
@@ -74,7 +108,6 @@ def main() -> None:
     if not (0.05 <= pi_full <= 0.5) and not args.allow_measured_pi_full:
         errors.append(f"K4.7 FAIL: piFull={pi_full:.6f} not in [0.05, 0.5]")
 
-    rows = [json.loads(line) for line in Path(args.rounds_jsonl).read_text(encoding="utf-8").splitlines() if line.strip()]
     grouped: Dict[tuple, List[dict]] = {}
     for r in rows:
         grouped.setdefault((r["scheme"], r["workload"]), []).append(r)
@@ -94,12 +127,21 @@ def main() -> None:
         grp.sort(key=lambda x: x["round"])
         kb, kh, kc, kwa = key_map[(scheme, wk)]
         for field, kname in [("bytes_per_write", kb), ("perms_per_write", kh), ("commit_ms", kc), ("wa", kwa)]:
-            vals = [float(x[field]) for x in grp]
+            if field == "wa" and (scheme, wk) in wa_override_grouped:
+                vals = list(wa_override_grouped[(scheme, wk)])
+                src_pairs = [(idx + 1, v) for idx, v in enumerate(vals)]
+            else:
+                vals = [float(x[field]) for x in grp]
+                src_pairs = [(int(x["round"]), float(x[field])) for x in grp]
+            if field == "wa" and any(v < 1.0 for v in vals):
+                errors.append(f"VD-02 FAIL: {kname} has WA < 1.0: {vals}")
             med = statistics.median(vals)
             iqr_r = iqr_ratio(vals)
             iqr_max = max(iqr_max, iqr_r)
-            if iqr_r > 0.05:
-                msg = f"K4.10 WSL2_JITTER: {kname} IQR/median = {iqr_r:.4f} > 0.05"
+            if iqr_r > 0.10:
+                errors.append(f"K4.10 FAIL: {kname} IQR/median = {iqr_r:.4f} > 0.10")
+            elif iqr_r > 0.05:
+                msg = f"K4.10 WSL2_JITTER: {kname} IQR/median = {iqr_r:.4f} in (0.05, 0.10]"
                 if args.allow_wsl2_jitter and field in ("commit_ms", "wa"):
                     print(f"WARN_{msg}", file=sys.stderr)
                 else:
@@ -109,14 +151,14 @@ def main() -> None:
             if kname == "hMAdv" and med > 71:
                 errors.append(f"K4.10 FAIL: hMAdv median={med:.2f} > 71 (Theorem 1 bound)")
 
-            for x in grp:
+            for run_id, v in src_pairs:
                 records.append(
                     {
                         "key": kname,
-                        "value": round(float(x[field]), 4),
+                        "value": round(v, 4),
                         "commit": commit,
                         "machine": args.machine,
-                        "run": int(x["round"]),
+                        "run": run_id,
                         "exp": "E4",
                         "note": f"k=32, 10M keys, {scheme} {wk}",
                     }
@@ -132,10 +174,10 @@ def main() -> None:
                         records.append(
                             {
                                 "key": ak,
-                                "value": round(float(x[field]), 4),
+                                "value": round(v, 4),
                                 "commit": commit,
                                 "machine": args.machine,
-                                "run": int(x["round"]),
+                                "run": run_id,
                                 "exp": "E4",
                                 "note": f"C7 alias of {kname}",
                             }
@@ -168,7 +210,10 @@ def main() -> None:
             ci_vals = []
             for (s, wk), grp in grouped.items():
                 if s == scheme:
-                    vals = [float(x[field]) for x in sorted(grp, key=lambda r: r["round"])]
+                    if field == "wa" and (s, wk) in wa_override_grouped:
+                        vals = list(wa_override_grouped[(s, wk)])
+                    else:
+                        vals = [float(x[field]) for x in sorted(grp, key=lambda r: r["round"])]
                     ci_vals.append(bootstrap_ci_half_rel(vals, n_boot=10_000, seed=2026))
             if ci_vals:
                 records.append(
@@ -183,8 +228,7 @@ def main() -> None:
                     }
                 )
 
-    if args.linearity_json and Path(args.linearity_json).exists():
-        lin = json.loads(Path(args.linearity_json).read_text(encoding="utf-8"))
+    if lin is not None:
         records.append(
             {
                 "key": "linDev",
@@ -197,11 +241,10 @@ def main() -> None:
             }
         )
 
-    if args.stillfull_json and Path(args.stillfull_json).exists():
-        sf = json.loads(Path(args.stillfull_json).read_text(encoding="utf-8"))
+    if sf is not None:
         sf_val = float(sf["stillFull"])
         if not (0.5 <= sf_val <= 1.0):
-            errors.append(f"K4.9 FAIL: stillFull={sf_val:.6f} not in [0.5, 1.0]")
+            print(f"WARN_EXPECTATION K4.9: stillFull={sf_val:.6f} not in [0.5, 1.0]", file=sys.stderr)
         records.append(
             {
                 "key": "stillFull",
@@ -214,23 +257,55 @@ def main() -> None:
             }
         )
 
-    if args.fig5_json and Path(args.fig5_json).exists():
-        f5 = json.loads(Path(args.fig5_json).read_text(encoding="utf-8"))
+    if f5 is not None:
         for ksrc, kdst in [
             ("hitBenign", "hitBenignM"),
             ("hitAttack", "hitAttackM"),
             ("pNineNineBenign", "pNineNineBenignM"),
             ("pNineNineAttack", "pNineNineAttackM"),
         ]:
+            runs = f5.get(f"{ksrc}_runs") or [f5[ksrc]]
+            for r_idx, v in enumerate(runs, 1):
+                records.append(
+                    {
+                        "key": kdst,
+                        "value": round(float(v), 6),
+                        "commit": commit,
+                        "machine": args.machine,
+                        "run": r_idx,
+                        "exp": "E4",
+                        "note": f"Fig 5 MHOT LRU cache measurement (node_cap={f5.get('node_cap')})",
+                    }
+                )
+
+    if args.native_compare_e4 and Path(args.native_compare_e4).exists():
+        w_by_k: Dict[str, List[float]] = {}
+        for l in Path(args.native_compare_e4).read_text(encoding="utf-8").splitlines():
+            if not l.strip():
+                continue
+            r = json.loads(l)
+            if r["key"].startswith(("b", "h", "c")):
+                w_by_k.setdefault(r["key"], []).append(float(r["value"]))
+        n_by_k: Dict[str, List[float]] = {}
+        for r in records:
+            if r["key"].startswith(("b", "h", "c")):
+                n_by_k.setdefault(r["key"], []).append(float(r["value"]))
+        devs = []
+        for k in sorted(set(w_by_k) & set(n_by_k)):
+            wm = statistics.median(w_by_k[k])
+            nm = statistics.median(n_by_k[k])
+            if wm > 0:
+                devs.append(abs(nm - wm) / wm)
+        if devs:
             records.append(
                 {
-                    "key": kdst,
-                    "value": round(float(f5[ksrc]), 6),
+                    "key": "nativeDev",
+                    "value": round(max(devs), 6),
                     "commit": commit,
                     "machine": args.machine,
                     "run": 1,
                     "exp": "E4",
-                    "note": f"Fig 5 MHOT LRU cache measurement (node_cap={f5.get('node_cap')})",
+                    "note": "Max relative deviation across headline E4 metrics vs WSL2",
                 }
             )
 

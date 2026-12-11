@@ -602,6 +602,49 @@ impl Database {
         }
     }
 
+    /// Wait until all running RocksDB flushes and background compactions finish.
+    pub fn wait_for_compactions(&self) {
+        for _ in 0..6000 {
+            let busy = match *self.db.read() {
+                Some(ref cfs) => {
+                    let mut active = false;
+                    for c in 0..cfs.column_names.len() {
+                        let cf = cfs.get_cf(c);
+                        let comp = cfs.db.get_property_int_cf(cf, "rocksdb.num-running-compactions").unwrap_or(0);
+                        let fl = cfs.db.get_property_int_cf(cf, "rocksdb.num-running-flushes").unwrap_or(0);
+                        if comp > 0 || fl > 0 {
+                            active = true;
+                            break;
+                        }
+                    }
+                    active
+                }
+                None => false,
+            };
+            if !busy {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    /// Flush memtables, compact entire key range on every CF, and wait for compactions to settle.
+    pub fn compact_all(&self) -> io::Result<()> {
+        self.flush_memtables()?;
+        match *self.db.read() {
+            Some(ref cfs) => {
+                for c in 0..cfs.column_names.len() {
+                    let cf = cfs.get_cf(c);
+                    cfs.db.compact_range_cf(cf, None, None);
+                }
+                let _ = cfs.db.flush_wal(true);
+            }
+            None => return Err(other_io_err("Database is closed")),
+        }
+        self.wait_for_compactions();
+        Ok(())
+    }
+
     /// Commit transaction to database.
     pub fn write(&self, tr: DBTransaction) -> io::Result<()> {
         match *self.db.read() {

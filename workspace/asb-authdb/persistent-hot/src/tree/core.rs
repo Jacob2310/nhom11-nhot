@@ -792,6 +792,48 @@ impl<H: Hasher> HOTTree<H> {
         }
     }
 
+    #[cfg(feature = "d3")]
+    pub fn set_consolidator_paused(&self, paused: bool) {
+        if let Some(ref c) = self.consolidator {
+            c.set_paused(paused);
+        }
+    }
+
+    #[cfg(feature = "d3")]
+    pub fn with_consolidator_core(mut self, pin_core: Option<usize>) -> Self {
+        self.consolidator = Some(super::delta_store::BackgroundConsolidator::new_with_core(
+            Arc::clone(&self.db),
+            self.col,
+            Arc::clone(&self.cost_metrics),
+            pin_core,
+        ));
+        self
+    }
+
+    /// Measure `(total_cmr_bytes, total_node_bytes, count)` across all cached internal nodes.
+    #[cfg(feature = "d2")]
+    pub fn sample_cache_cmr_overhead(&self) -> (usize, usize, usize) {
+        let node_sz = std::mem::size_of::<PersistentHOTNode>();
+        let mut total_cmr = 0usize;
+        let mut total_node = 0usize;
+        let mut count = 0usize;
+        let cache = self.node_cache.borrow();
+        #[cfg(all(not(feature = "unbounded-cache"), not(feature = "d4")))]
+        let iter = cache.iter().map(|(_, v)| v);
+        #[cfg(all(not(feature = "unbounded-cache"), feature = "d4"))]
+        let iter = cache.values();
+        #[cfg(feature = "unbounded-cache")]
+        let iter = cache.values();
+        for slot in iter {
+            total_node += node_sz;
+            if let Some(ref c) = slot.cmr {
+                total_cmr += c.approx_mem_bytes();
+            }
+            count += 1;
+        }
+        (total_cmr, total_node, count)
+    }
+
     /// Fetch cached slot (node + optional D2 CMR + optional D3 chain length).
     pub fn get_cached_slot(&self, id: &NodeId) -> Result<Option<CachedNodeSlot>> {
         if let Some(slot) = cache_get!(self.node_cache, id) {
@@ -1059,7 +1101,7 @@ impl<H: Hasher> HOTTree<H> {
         #[cfg(feature = "d1")]
         if (tid & DELTA_FLAG) != 0 {
             let d = self.pending_deltas.get((tid & !DELTA_FLAG) as usize)?;
-            return d.full_override.as_ref().or(Some(&*d.base));
+            return d.full_override.as_deref().or(Some(&*d.base));
         }
         self.pending_nodes.get(tid as usize)
     }
@@ -1142,7 +1184,7 @@ impl<H: Hasher> HOTTree<H> {
         if (tid & DELTA_FLAG) != 0 {
             if let Some(d) = self.pending_deltas.get_mut((tid & !DELTA_FLAG) as usize) {
                 d.height = node.height;
-                d.full_override = Some(node);
+                d.full_override = Some(Box::new(node));
             }
             return;
         }
