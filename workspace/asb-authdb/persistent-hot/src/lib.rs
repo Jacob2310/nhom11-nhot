@@ -23,7 +23,11 @@
 //! - Paper: Binna et al. "HOT: A Height Optimized Trie Index for
 //!   Main-Memory Database Systems" (SIGMOD'18)
 
+#[cfg(all(feature = "fanout16", feature = "fanout64"))]
+compile_error!("features `fanout16` and `fanout64` are mutually exclusive");
+
 pub mod bits;
+pub mod cost_counters;
 pub mod hash;
 pub mod key_distribution;
 pub mod multiproof;
@@ -43,7 +47,14 @@ pub use bits::{pdep32, pdep64, pext32, pext64};
 pub use key_distribution::{KeyDistribution, generate_keys};
 
 // hash.rs exports
-pub use hash::{Blake3Hasher, HashOutput, Hasher, Keccak256Hasher};
+pub use cost_counters::{
+    d1_dirty_node_bytes, mhot_dirty_node_bytes, nhot_consolidation_bytes, nhot_delta_commit_bytes,
+    payload_node_bytes, CommitCostMetrics, CommitCostSnapshot, DELTA0_BYTES, DELTA1_BYTES,
+};
+pub use hash::{
+    keccak_perms_for_len, reset_keccak_perms, set_keccak_perm_counting, take_keccak_perms,
+    Blake3Hasher, HashOutput, Hasher, Keccak256Hasher,
+};
 
 // node.rs exports
 pub use node::{
@@ -155,6 +166,29 @@ mod authdb_impl {
                 .map(|(depth, _)| depth as u32)
                 .max();
             Some(max_depth.map_or(0, |d| d + 1))
+        }
+
+        fn set_cost_tracking(&mut self, enabled: bool) {
+            self.cost_metrics
+                .enabled
+                .store(enabled, std::sync::atomic::Ordering::Relaxed);
+        }
+
+        fn reset_cost_counters(&mut self) {
+            self.cost_metrics.reset();
+        }
+
+        fn take_cost_counters(&mut self) -> Option<(u64, u64, u64, u64, u64, u64)> {
+            let snap = self.cost_metrics.snapshot();
+            self.cost_metrics.reset();
+            Some((
+                snap.payload_bytes,
+                snap.keccak_perms,
+                snap.dirty_nodes_total,
+                snap.dirty_by_level[1],
+                snap.dirty_by_level[2],
+                snap.dirty_by_level[3],
+            ))
         }
     }
 }

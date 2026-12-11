@@ -230,7 +230,7 @@ impl<H: Hasher> HOTTree<H> {
             self.propagate_pointer_updates(std::mem::take(stack), NodeRef::Real(new_parent_id))
         } else {
             // Parent Pull Up
-            if parent_node.len() < 32 {
+            if parent_node.len() < crate::node::MAX_FANOUT {
                 let bi_node = BiNode::from_existing_and_new(
                     diff_bit,
                     existing_key,
@@ -277,7 +277,7 @@ impl<H: Hasher> HOTTree<H> {
         insert_info: &crate::node::InsertInformation,
         leaf_id: NodeId,
     ) -> Result<()> {
-        if node.len() >= 32 {
+        if node.len() >= crate::node::MAX_FANOUT {
             return self.handle_overflow_normal_insert_ref(
                 stack,
                 current_ref,
@@ -301,7 +301,7 @@ impl<H: Hasher> HOTTree<H> {
         current_ref: NodeRef,
         node: PersistentHOTNode,
         key: &[u8; 32],
-        dense_key: u32,
+        dense_key: crate::node::PartialKey,
         leaf_id: NodeId,
     ) -> Result<()> {
         let affected_index = self
@@ -313,7 +313,7 @@ impl<H: Hasher> HOTTree<H> {
             find_first_differing_bit(&affected_key, key).expect("Keys must be different");
         let new_bit_value = extract_bit(key, diff_bit);
 
-        if node.len() >= 32 {
+        if node.len() >= crate::node::MAX_FANOUT {
             let insert_info = node.get_insert_information(affected_index, diff_bit, new_bit_value);
             return self.handle_overflow_with_stack_ref(
                 stack,

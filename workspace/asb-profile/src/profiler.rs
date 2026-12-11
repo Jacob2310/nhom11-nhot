@@ -1,6 +1,18 @@
 use pprof::{protos::Message, ProfilerGuard, Report};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::Write;
+
+#[derive(Debug, Clone, Default)]
+pub struct CommitProfileBreakdown {
+    pub total_samples: u64,
+    pub commit_samples: u64,
+    pub clone_move_samples: u64,
+    pub lru_samples: u64,
+    pub search_samples: u64,
+    pub hash_samples: u64,
+    pub other_samples: u64,
+}
 
 pub struct Profiler {
     inner: Option<ProfilerGuard<'static>>,
@@ -53,4 +65,135 @@ impl Profiler {
         }
         println!("Done");
     }
+}
+
+pub fn profile_commit_closure<F: FnOnce()>(
+    frequency: i32,
+    pb_out: Option<&std::path::Path>,
+    f: F,
+) -> CommitProfileBreakdown {
+    let guard = pprof::ProfilerGuard::new(frequency).expect("pprof ProfilerGuard");
+    f();
+    let report = guard.report().build().expect("pprof build report");
+    let profile = report.pprof().expect("pprof proto");
+
+    if let Some(path) = pb_out {
+        if let Some(p) = path.parent() {
+            let _ = std::fs::create_dir_all(p);
+        }
+        let mut content = Vec::new();
+        profile.encode(&mut content).expect("encode pb");
+        let mut file = File::create(path).expect("create pb");
+        file.write_all(&content).expect("write pb");
+    }
+
+    let mut func_names: HashMap<u64, &str> = HashMap::with_capacity(profile.function.len());
+    for func in &profile.function {
+        let name = profile
+            .string_table
+            .get(func.name as usize)
+            .map(String::as_str)
+            .unwrap_or("");
+        func_names.insert(func.id, name);
+    }
+
+    let mut loc_names: HashMap<u64, Vec<&str>> = HashMap::with_capacity(profile.location.len());
+    for loc in &profile.location {
+        let mut names = Vec::with_capacity(loc.line.len());
+        for line in &loc.line {
+            if let Some(&n) = func_names.get(&line.function_id) {
+                names.push(n);
+            }
+        }
+        loc_names.insert(loc.id, names);
+    }
+
+    let mut out = CommitProfileBreakdown::default();
+    for sample in &profile.sample {
+        let count = sample.value.first().copied().unwrap_or(1).max(0) as u64;
+        out.total_samples += count;
+
+        let mut stack_names: Vec<&str> = Vec::with_capacity(sample.location_id.len() * 2);
+        for lid in &sample.location_id {
+            if let Some(names) = loc_names.get(lid) {
+                stack_names.extend_from_slice(names);
+            }
+        }
+
+        // Only consider stacks containing a HOT insert/commit operation (supp S6)
+        let in_commit_or_hot = stack_names.iter().any(|n| {
+            n.contains("commit")
+                || n.contains("process_node")
+                || n.contains("process_pending")
+                || n.contains("HOTTree")
+        });
+        if !in_commit_or_hot {
+            continue;
+        }
+        out.commit_samples += count;
+
+        // Classify from innermost frame outward (leaf-most operation takes precedence)
+        let mut bucket = "other";
+        'outer: for name in &stack_names {
+            if name.starts_with("rocksdb::")
+                || name.starts_with("std::")
+                || name.contains("rocksdb")
+                || *name == "pread64"
+                || *name == "__write"
+                || *name == "__read"
+            {
+                break 'outer;
+            }
+            if name.contains("keccak")
+                || name.contains("Keccak")
+                || name.contains("compute_content_hash")
+                || name.contains("compute_children_merkle_root")
+                || name.contains("build_merkle_root")
+                || name.contains("blake3")
+            {
+                bucket = "hash";
+                break 'outer;
+            }
+            if name.contains("hashlink")
+                || name.contains("LruCache")
+                || name.contains("S3Fifo")
+                || name.contains("batch_update_node_cache")
+                || name.contains("cleanup_replaced_cache")
+                || name.contains("node_cache")
+                || name.contains("leaf_cache")
+            {
+                bucket = "lru";
+                break 'outer;
+            }
+            if name.contains("simd_search")
+                || name.contains("PersistentHOTNode::search")
+                || name.contains("HOTNode::search")
+                || name.contains("find_first_differing_bit")
+            {
+                bucket = "search";
+                break 'outer;
+            }
+            if name.contains("clone")
+                || name.contains("Clone")
+                || name.contains("memcpy")
+                || name.contains("memmove")
+                || name.contains("copy_nonoverlapping")
+                || name.contains("drain_pending")
+                || name.contains("to_bytes")
+                || name.contains("bincode")
+                || name.contains("alloc::alloc")
+            {
+                bucket = "clone";
+                break 'outer;
+            }
+        }
+        match bucket {
+            "clone" => out.clone_move_samples += count,
+            "lru" => out.lru_samples += count,
+            "search" => out.search_samples += count,
+            "hash" => out.hash_samples += count,
+            _ => out.other_samples += count,
+        }
+    }
+    out
 }

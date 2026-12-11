@@ -1,0 +1,532 @@
+//! D3: Delta-chain persistence + deferred background FIFO consolidator (`I0.4`, Check C5).
+//!
+//! Storage value tag byte (collision-free with untagged MHOT nodes whose byte[0] is `height in 1..128`):
+//! - `TAG_FULL  = 0x00`: `[0x00 || PersistentHOTNode::to_bytes()]`
+//! - `TAG_DELTA = 0xFF`: `[0xFF || base_id(40) || chain_len(2) || flags(1) || header? || dirty_count(1) || entries...]`
+//! - Legacy untagged (`bytes[0] in 1..128`): `PersistentHOTNode::from_bytes(bytes)` with `chain_len = 0`
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread::{self, JoinHandle};
+
+use kvdb::{DBOp, DBTransaction, KeyValueDB};
+
+use crate::cost_counters::CommitCostMetrics;
+use crate::node::{
+    make_raw_id, EntryMask, NodeId, NodeRef, PartialKey, PersistentHOTNode, MAX_FANOUT,
+    NODE_ID_SIZE,
+};
+use crate::store::{Result, StoreError};
+
+pub const TAG_FULL: u8 = 0x00;
+pub const TAG_DELTA: u8 = 0xFF;
+pub const DEFAULT_CHAIN_L: u16 = 8;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeltaPatchEntry {
+    pub index: u8,
+    pub spk: PartialKey,
+    pub child: NodeId,
+    pub leaf_count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredDeltaRecord {
+    pub base_id: NodeId,
+    pub chain_len: u16,
+    pub is_restructured: bool,
+    pub height: u8,
+    pub first_disc_bit: u16,
+    pub used_entries_mask: EntryMask,
+    pub extraction_masks: [u64; 4],
+    pub entries: Vec<DeltaPatchEntry>,
+}
+
+pub enum DecodedStoredNode {
+    Full { node: PersistentHOTNode, chain_len: u16 },
+    Delta(StoredDeltaRecord),
+}
+
+#[inline]
+pub fn encode_full_node(node: &PersistentHOTNode) -> Result<Vec<u8>> {
+    let raw = node
+        .to_bytes()
+        .map_err(|e| StoreError::SerializationError(e.to_string()))?;
+    let mut out = Vec::with_capacity(1 + raw.len());
+    out.push(TAG_FULL);
+    out.extend_from_slice(&raw);
+    Ok(out)
+}
+
+impl StoredDeltaRecord {
+    pub fn build(
+        base_id: NodeId,
+        chain_len: u16,
+        base_opt: Option<&PersistentHOTNode>,
+        new_node: &PersistentHOTNode,
+    ) -> (Self, usize) {
+        let len = new_node.len();
+        let mut entries = Vec::with_capacity(4);
+        let is_restructured = match base_opt {
+            Some(base) => {
+                let hdr_changed = new_node.height != base.height
+                    || new_node.first_disc_bit != base.first_disc_bit
+                    || new_node.used_entries_mask != base.used_entries_mask
+                    || new_node.extraction_masks != base.extraction_masks;
+                let base_len = base.len();
+                for i in 0..len {
+                    let changed = i >= base_len
+                        || new_node.children[i] != base.children[i]
+                        || new_node.sparse_partial_keys[i] != base.sparse_partial_keys[i]
+                        || new_node.child_leaf_count[i] != base.child_leaf_count[i];
+                    if changed {
+                        let cid = match new_node.children[i] {
+                            NodeRef::Real(id) => id,
+                            NodeRef::Temp(_) => panic!("Temp child in StoredDeltaRecord::build"),
+                        };
+                        entries.push(DeltaPatchEntry {
+                            index: i as u8,
+                            spk: new_node.sparse_partial_keys[i],
+                            child: cid,
+                            leaf_count: new_node.child_leaf_count[i],
+                        });
+                    }
+                }
+                hdr_changed
+            }
+            None => {
+                for i in 0..len {
+                    let cid = match new_node.children[i] {
+                        NodeRef::Real(id) => id,
+                        NodeRef::Temp(_) => panic!("Temp child in StoredDeltaRecord::build"),
+                    };
+                    entries.push(DeltaPatchEntry {
+                        index: i as u8,
+                        spk: new_node.sparse_partial_keys[i],
+                        child: cid,
+                        leaf_count: new_node.child_leaf_count[i],
+                    });
+                }
+                true
+            }
+        };
+
+        let e_cnt = entries.len().max(1);
+        let rec = Self {
+            base_id,
+            chain_len,
+            is_restructured,
+            height: new_node.height,
+            first_disc_bit: new_node.first_disc_bit,
+            used_entries_mask: new_node.used_entries_mask,
+            extraction_masks: new_node.extraction_masks,
+            entries,
+        };
+        (rec, e_cnt)
+    }
+
+    pub fn encode(&self) -> Vec<u8> {
+        let uem_bytes = std::mem::size_of::<EntryMask>();
+        let spk_bytes = std::mem::size_of::<PartialKey>();
+        let entry_bytes = 1 + spk_bytes + NODE_ID_SIZE + 4;
+        let extra = if self.is_restructured { 1 + 2 + uem_bytes + 32 } else { 0 };
+        let mut out = Vec::with_capacity(1 + NODE_ID_SIZE + 2 + 1 + extra + 1 + self.entries.len() * entry_bytes);
+        out.push(TAG_DELTA);
+        out.extend_from_slice(self.base_id.raw_bytes());
+        out.extend_from_slice(&self.chain_len.to_le_bytes());
+        out.push(if self.is_restructured { 1 } else { 0 });
+        if self.is_restructured {
+            out.push(self.height);
+            out.extend_from_slice(&self.first_disc_bit.to_le_bytes());
+            out.extend_from_slice(&self.used_entries_mask.to_le_bytes());
+            for &m in &self.extraction_masks {
+                out.extend_from_slice(&m.to_le_bytes());
+            }
+        }
+        out.push(self.entries.len() as u8);
+        for e in &self.entries {
+            out.push(e.index);
+            out.extend_from_slice(&e.spk.to_le_bytes());
+            out.extend_from_slice(e.child.raw_bytes());
+            out.extend_from_slice(&e.leaf_count.to_le_bytes());
+        }
+        out
+    }
+
+    pub fn encode_direct_from_mask(
+        base_id: NodeId,
+        chain_len: u16,
+        base: &PersistentHOTNode,
+        new_node: &PersistentHOTNode,
+        dirty_mask: EntryMask,
+    ) -> (Vec<u8>, usize) {
+        let uem_bytes = std::mem::size_of::<EntryMask>();
+        let spk_bytes = std::mem::size_of::<PartialKey>();
+        let entry_bytes = 1 + spk_bytes + NODE_ID_SIZE + 4;
+        let is_restructured = new_node.height != base.height;
+        let extra = if is_restructured { 1 + 2 + uem_bytes + 32 } else { 0 };
+        let dirty_cnt = dirty_mask.count_ones() as usize;
+        let mut out = Vec::with_capacity(1 + NODE_ID_SIZE + 2 + 1 + extra + 1 + dirty_cnt * entry_bytes);
+        out.push(TAG_DELTA);
+        out.extend_from_slice(base_id.raw_bytes());
+        out.extend_from_slice(&chain_len.to_le_bytes());
+        out.push(if is_restructured { 1 } else { 0 });
+        if is_restructured {
+            out.push(new_node.height);
+            out.extend_from_slice(&new_node.first_disc_bit.to_le_bytes());
+            out.extend_from_slice(&new_node.used_entries_mask.to_le_bytes());
+            for &m in &new_node.extraction_masks {
+                out.extend_from_slice(&m.to_le_bytes());
+            }
+        }
+        let count_pos = out.len();
+        out.push(0);
+        let mut count = 0usize;
+        let mut mask = dirty_mask;
+        let len = new_node.len();
+        while mask != 0 {
+            let i = mask.trailing_zeros() as usize;
+            mask &= mask - 1;
+            if i >= len {
+                continue;
+            }
+            if new_node.children[i] != base.children[i]
+                || new_node.child_leaf_count[i] != base.child_leaf_count[i]
+                || new_node.sparse_partial_keys[i] != base.sparse_partial_keys[i]
+            {
+                let cid = match new_node.children[i] {
+                    NodeRef::Real(id) => id,
+                    NodeRef::Temp(_) => panic!("Temp child in StoredDeltaRecord::encode_direct_from_mask"),
+                };
+                out.push(i as u8);
+                out.extend_from_slice(&new_node.sparse_partial_keys[i].to_le_bytes());
+                out.extend_from_slice(cid.raw_bytes());
+                out.extend_from_slice(&new_node.child_leaf_count[i].to_le_bytes());
+                count += 1;
+            }
+        }
+        out[count_pos] = count as u8;
+        (out, count.max(1))
+    }
+
+    pub fn decode(bytes: &[u8]) -> Result<Self> {
+        let uem_bytes = std::mem::size_of::<EntryMask>();
+        let spk_bytes = std::mem::size_of::<PartialKey>();
+        let entry_bytes = 1 + spk_bytes + NODE_ID_SIZE + 4;
+        if bytes.len() < 1 + NODE_ID_SIZE + 4 || bytes[0] != TAG_DELTA {
+            return Err(StoreError::DeserializationError("Invalid D3 delta header".into()));
+        }
+        let mut pos = 1usize;
+        let prefix = u64::from_be_bytes(bytes[pos..pos + 8].try_into().unwrap());
+        let mut ch = [0u8; 32];
+        ch.copy_from_slice(&bytes[pos + 8..pos + 40]);
+        let base_id = NodeId::from_raw(make_raw_id(prefix, &ch));
+        pos += 40;
+
+        let chain_len = u16::from_le_bytes([bytes[pos], bytes[pos + 1]]);
+        pos += 2;
+        let is_restructured = bytes[pos] != 0;
+        pos += 1;
+
+        let (height, first_disc_bit, used_entries_mask, extraction_masks) = if is_restructured {
+            if bytes.len() < pos + 1 + 2 + uem_bytes + 32 + 1 {
+                return Err(StoreError::DeserializationError("Truncated D3 restructured header".into()));
+            }
+            let h = bytes[pos];
+            pos += 1;
+            let fdb = u16::from_le_bytes([bytes[pos], bytes[pos + 1]]);
+            pos += 2;
+            let uem = EntryMask::from_le_bytes(bytes[pos..pos + uem_bytes].try_into().unwrap());
+            pos += uem_bytes;
+            let mut em = [0u64; 4];
+            for item in &mut em {
+                *item = u64::from_le_bytes(bytes[pos..pos + 8].try_into().unwrap());
+                pos += 8;
+            }
+            (h, fdb, uem, em)
+        } else {
+            (0, u16::MAX, 0, [0u64; 4])
+        };
+
+        let cnt = bytes[pos] as usize;
+        pos += 1;
+        if bytes.len() < pos + cnt * entry_bytes {
+            return Err(StoreError::DeserializationError("Truncated D3 delta entries".into()));
+        }
+        let mut entries = Vec::with_capacity(cnt);
+        for _ in 0..cnt {
+            let index = bytes[pos];
+            pos += 1;
+            let spk = PartialKey::from_le_bytes(bytes[pos..pos + spk_bytes].try_into().unwrap());
+            pos += spk_bytes;
+            let cp = u64::from_be_bytes(bytes[pos..pos + 8].try_into().unwrap());
+            let mut cch = [0u8; 32];
+            cch.copy_from_slice(&bytes[pos + 8..pos + 40]);
+            let child = NodeId::from_raw(make_raw_id(cp, &cch));
+            pos += 40;
+            let leaf_count = u32::from_le_bytes(bytes[pos..pos + 4].try_into().unwrap());
+            pos += 4;
+            entries.push(DeltaPatchEntry { index, spk, child, leaf_count });
+        }
+
+        Ok(Self {
+            base_id,
+            chain_len,
+            is_restructured,
+            height,
+            first_disc_bit,
+            used_entries_mask,
+            extraction_masks,
+            entries,
+        })
+    }
+
+    pub fn apply(&self, node: &mut PersistentHOTNode) {
+        if self.is_restructured {
+            let old_len = node.len();
+            let new_len = self.used_entries_mask.count_ones() as usize;
+            node.height = self.height;
+            node.first_disc_bit = self.first_disc_bit;
+            node.used_entries_mask = self.used_entries_mask;
+            node.extraction_masks = self.extraction_masks;
+            for i in new_len..old_len.max(new_len) {
+                if i < MAX_FANOUT {
+                    node.sparse_partial_keys[i] = 0;
+                    node.children[i] = NodeRef::default();
+                    node.child_leaf_count[i] = 0;
+                }
+            }
+        }
+        for e in &self.entries {
+            let idx = e.index as usize;
+            node.sparse_partial_keys[idx] = e.spk;
+            node.children[idx] = NodeRef::Real(e.child);
+            node.child_leaf_count[idx] = e.leaf_count;
+        }
+    }
+}
+
+pub fn decode_stored_node(bytes: &[u8]) -> Result<DecodedStoredNode> {
+    if bytes.is_empty() {
+        return Err(StoreError::DeserializationError("Empty stored node value".into()));
+    }
+    match bytes[0] {
+        TAG_FULL => {
+            let node = PersistentHOTNode::from_bytes(&bytes[1..])
+                .map_err(|e| StoreError::DeserializationError(e.to_string()))?;
+            Ok(DecodedStoredNode::Full { node, chain_len: 0 })
+        }
+        TAG_DELTA => Ok(DecodedStoredNode::Delta(StoredDeltaRecord::decode(bytes)?)),
+        _ => {
+            // Untagged legacy MHOT checkpoint node (height >= 1)
+            let node = PersistentHOTNode::from_bytes(bytes)
+                .map_err(|e| StoreError::DeserializationError(e.to_string()))?;
+            Ok(DecodedStoredNode::Full { node, chain_len: 0 })
+        }
+    }
+}
+
+// ============================================================================
+// Background FIFO Consolidator
+// ============================================================================
+
+pub struct ConsolidationTask {
+    pub node_id: NodeId,
+    pub node: Arc<PersistentHOTNode>,
+}
+
+struct SharedQueue {
+    queue: Mutex<VecDeque<ConsolidationTask>>,
+    cv: Condvar,
+    pending_count: AtomicUsize,
+    active: AtomicBool,
+    shutdown: AtomicBool,
+}
+
+pub struct BackgroundConsolidator {
+    shared: Arc<SharedQueue>,
+    worker: Option<JoinHandle<()>>,
+    pub total_consolidated: Arc<AtomicU64>,
+}
+
+impl BackgroundConsolidator {
+    pub fn new(db: Arc<dyn KeyValueDB>, col: u32, metrics: Arc<CommitCostMetrics>) -> Self {
+        let shared = Arc::new(SharedQueue {
+            queue: Mutex::new(VecDeque::with_capacity(16_384)),
+            cv: Condvar::new(),
+            pending_count: AtomicUsize::new(0),
+            active: AtomicBool::new(false),
+            shutdown: AtomicBool::new(false),
+        });
+        let total_consolidated = Arc::new(AtomicU64::new(0));
+        let s_clone = Arc::clone(&shared);
+        let t_clone = Arc::clone(&total_consolidated);
+
+        let worker = thread::spawn(move || {
+            loop {
+                let mut batch = Vec::with_capacity(64);
+                {
+                    let mut q = s_clone.queue.lock().unwrap();
+                    while q.is_empty() && !s_clone.shutdown.load(Ordering::Acquire) {
+                        s_clone.active.store(false, Ordering::Release);
+                        s_clone.cv.notify_all();
+                        q = s_clone.cv.wait(q).unwrap();
+                    }
+                    if s_clone.shutdown.load(Ordering::Acquire) && q.is_empty() {
+                        s_clone.active.store(false, Ordering::Release);
+                        s_clone.cv.notify_all();
+                        break;
+                    }
+                    s_clone.active.store(true, Ordering::Release);
+                    for _ in 0..64 {
+                        if let Some(item) = q.pop_front() {
+                            batch.push(item);
+                        } else {
+                            break;
+                        }
+                    }
+                }
+
+                if batch.is_empty() {
+                    continue;
+                }
+                let mut ops = Vec::with_capacity(batch.len());
+                for item in &batch {
+                    if let Ok(full_bytes) = encode_full_node(&item.node) {
+                        ops.push(DBOp::Insert {
+                            col,
+                            key: item.node_id.raw_bytes().to_vec().into(),
+                            value: full_bytes,
+                        });
+                    }
+                    metrics.record_bg_consolidation(item.node.len());
+                }
+                if !ops.is_empty() {
+                    let _ = db.write(DBTransaction { ops });
+                }
+                let done = batch.len();
+                t_clone.fetch_add(done as u64, Ordering::Relaxed);
+                s_clone.pending_count.fetch_sub(done, Ordering::Release);
+                if s_clone.pending_count.load(Ordering::Acquire) == 0 {
+                    s_clone.cv.notify_all();
+                }
+            }
+        });
+
+        Self {
+            shared,
+            worker: Some(worker),
+            total_consolidated,
+        }
+    }
+
+    pub fn enqueue_batch(&self, items: Vec<ConsolidationTask>) {
+        if items.is_empty() {
+            return;
+        }
+        let n = items.len();
+        self.shared.pending_count.fetch_add(n, Ordering::Release);
+        {
+            let mut q = self.shared.queue.lock().unwrap();
+            for item in items {
+                q.push_back(item);
+            }
+        }
+        self.shared.cv.notify_one();
+    }
+
+    pub fn wait_idle(&self) {
+        let mut q = self.shared.queue.lock().unwrap();
+        while !q.is_empty() || self.shared.pending_count.load(Ordering::Acquire) > 0 || self.shared.active.load(Ordering::Acquire) {
+            q = self.shared.cv.wait(q).unwrap();
+        }
+    }
+
+    pub fn pending(&self) -> usize {
+        self.shared.pending_count.load(Ordering::Acquire)
+    }
+}
+
+impl Drop for BackgroundConsolidator {
+    fn drop(&mut self) {
+        {
+            let _q = self.shared.queue.lock().unwrap();
+            self.shared.shutdown.store(true, Ordering::Release);
+            self.shared.cv.notify_all();
+        }
+        if let Some(h) = self.worker.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_d3_delta_chain_check_c5_byte_exact() {
+        let mut base = PersistentHOTNode::empty(1);
+        for i in 0..MAX_FANOUT {
+            base.push_entry(i as PartialKey, NodeRef::Real(NodeId::leaf(1, &[i as u8; 32])));
+        }
+        let full_raw = encode_full_node(&base).unwrap();
+        let DecodedStoredNode::Full { node: base_dec, .. } = decode_stored_node(&full_raw).unwrap() else {
+            panic!("expected Full");
+        };
+        assert_eq!(base_dec.to_bytes().unwrap(), base.to_bytes().unwrap());
+
+        let mut prev_node = base.clone();
+        let mut prev_id = NodeId::internal_with_height(1, 1, &[1u8; 32]);
+        let mut chain_records = Vec::new();
+
+        for step in 1..=16u16 {
+            let mut next = prev_node.clone();
+            let idx = (step as usize * 3) % MAX_FANOUT;
+            next.children[idx] = NodeRef::Real(NodeId::leaf(1 + step as u64, &[step as u8; 32]));
+            let next_id = NodeId::internal_with_height(1 + step as u64, 1, &[step as u8; 32]);
+            let (rec, _e) = StoredDeltaRecord::build(prev_id, step, Some(&prev_node), &next);
+            let encoded = rec.encode();
+            let DecodedStoredNode::Delta(decoded) = decode_stored_node(&encoded).unwrap() else {
+                panic!("expected Delta at step {}", step);
+            };
+            chain_records.push((decoded, next.clone()));
+            prev_node = next;
+            prev_id = next_id;
+        }
+
+        // Reconstruct step-by-step from base_dec
+        let mut recon = base_dec;
+        for (idx, (rec, expected)) in chain_records.iter().enumerate() {
+            rec.apply(&mut recon);
+            assert_eq!(
+                recon.to_bytes().unwrap(),
+                expected.to_bytes().unwrap(),
+                "C5 byte-for-byte reconstruction mismatch at chain len {}",
+                idx + 1
+            );
+        }
+    }
+
+    #[test]
+    fn test_encode_direct_from_mask_matches_build() {
+        let mut base = PersistentHOTNode::empty(1);
+        for i in 0..MAX_FANOUT {
+            base.push_entry(i as PartialKey, NodeRef::Real(NodeId::leaf(1, &[i as u8; 32])));
+        }
+        let mut next = base.clone();
+        let idx2 = MAX_FANOUT - 1;
+        next.children[2] = NodeRef::Real(NodeId::leaf(2, &[0x22u8; 32]));
+        next.child_leaf_count[2] = 5;
+        next.children[idx2] = NodeRef::Real(NodeId::leaf(2, &[0x99u8; 32]));
+        let dirty_mask = ((1 as EntryMask) << 2) | ((1 as EntryMask) << idx2);
+        let base_id = NodeId::internal_with_height(1, 1, &[1u8; 32]);
+
+        let (rec, expected_cnt) = StoredDeltaRecord::build(base_id, 4, Some(&base), &next);
+        let (direct_bytes, direct_cnt) =
+            StoredDeltaRecord::encode_direct_from_mask(base_id, 4, &base, &next, dirty_mask);
+        assert_eq!(direct_cnt, expected_cnt);
+        assert_eq!(direct_bytes, rec.encode());
+    }
+}

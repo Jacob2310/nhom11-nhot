@@ -555,16 +555,15 @@ mod tests {
     fn test_range_proof_verify_e2e_disc_bit_less_than_first_bit() {
         let mut tree = create_test_tree();
 
-        // Create a special tree structure:
-        // 1. First insert 16 keys, all keys' first byte = 0x00
-        for i in 0u8..16 {
+        // Create a special tree structure fitting within a single root node across k ∈ {16,32,64}:
+        let n = (crate::node::MAX_FANOUT / 2).min(16) as u8;
+        for i in 0u8..n {
             let mut key = [0u8; 32];
             key[1] = i; // Distinguish in the second byte
             tree.insert(&key, format!("v00_{}", i).into_bytes()).unwrap();
         }
 
-        // 2. Then insert 1 key, first byte = 0x80
-        // This triggers the disc_bit(0) < first_disc_bit branch
+        // Insert 1 key with first byte = 0x80
         let mut new_key = [0u8; 32];
         new_key[0] = 0x80;
         tree.insert(&new_key, b"v80".to_vec()).unwrap();
@@ -580,17 +579,17 @@ mod tests {
 
         let proof = tree.prove_range(&first, &last).unwrap().unwrap();
 
-        // End-to-end verification (this depends on correct child_leaf_counts)
+        let expected_entries = n as usize + 1;
         assert!(
             proof.verify::<Blake3Hasher>(&root_id),
             "disc_bit < first_bit scenario end-to-end verification failed!\n\
-             entries count: {} (expected 17)\n\
+             entries count: {} (expected {})\n\
              This may indicate a problem with leaf_count calculation in overflow.rs",
-            proof.entries_proof.entries.len()
+            proof.entries_proof.entries.len(),
+            expected_entries
         );
 
-        // Verify entries count is correct
-        assert_eq!(proof.entries_proof.entries.len(), 17);
+        assert_eq!(proof.entries_proof.entries.len(), expected_entries);
     }
 
     /// End-to-end test: Verify empty range

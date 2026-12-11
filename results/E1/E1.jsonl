@@ -1,0 +1,10 @@
+{"key": "hMeas", "value": 5, "commit": "51028fb", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E1", "note": "HOT k=32 10M keys Keccak-256 walk (n_by_height=[477901, 16463, 588, 32, 1])"}
+{"key": "phiMeas", "value": 0.662582, "commit": "51028fb", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E1", "note": "HOT k=32 10M keys Keccak-256 walk (n_by_height=[477901, 16463, 588, 32, 1])"}
+{"key": "histFull", "value": 0.022754, "commit": "51028fb", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E1", "note": "HOT k=32 10M keys Keccak-256 walk (n_by_height=[477901, 16463, 588, 32, 1])"}
+{"key": "occA", "value": 0.111423, "commit": "51028fb", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E1", "note": "HOT k=32 10M keys Keccak-256 walk (n_by_height=[477901, 16463, 588, 32, 1])"}
+{"key": "occB", "value": 0.311922, "commit": "51028fb", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E1", "note": "HOT k=32 10M keys Keccak-256 walk (n_by_height=[477901, 16463, 588, 32, 1])"}
+{"key": "occC", "value": 0.312418, "commit": "51028fb", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E1", "note": "HOT k=32 10M keys Keccak-256 walk (n_by_height=[477901, 16463, 588, 32, 1])"}
+{"key": "occD", "value": 0.151381, "commit": "51028fb", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E1", "note": "HOT k=32 10M keys Keccak-256 walk (n_by_height=[477901, 16463, 588, 32, 1])"}
+{"key": "occE", "value": 0.065049, "commit": "51028fb", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E1", "note": "HOT k=32 10M keys Keccak-256 walk (n_by_height=[477901, 16463, 588, 32, 1])"}
+{"key": "occF", "value": 0.022754, "commit": "51028fb", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E1", "note": "HOT k=32 10M keys Keccak-256 walk (n_by_height=[477901, 16463, 588, 32, 1])"}
+{"key": "occG", "value": 0.025053, "commit": "51028fb", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E1", "note": "HOT k=32 10M keys Keccak-256 walk (n_by_height=[477901, 16463, 588, 32, 1])"}

@@ -21,3 +21,7 @@ __pycache__/
 .vscode/
 .idea/
 .DS_Store
+
+# Foundry build artifacts
+tools/e3_gas/cache/
+tools/e3_gas/out/

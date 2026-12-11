@@ -110,6 +110,12 @@ pub struct Options {
 
     #[structopt(long, default_value = "2", help = "Max write buffer number for RocksDB (increase to reduce flush spikes)")]
     pub max_write_buffer_number: i32,
+
+    #[structopt(long, parse(try_from_str = parse_workload), help = "Workload mode (trace, uniform, attack)")]
+    pub workload: Option<Workload>,
+
+    #[structopt(long, default_value = "60000000", help = "Gas budget per commit unit")]
+    pub unit_gas: u64,
 }
 
 impl Options {
@@ -214,4 +220,20 @@ fn parse_backend(s: &str) -> Result<Backend, String> {
             return Err("Unrecognized backend".into());
         }
     });
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub enum Workload {
+    Trace,
+    Uniform,
+    Attack,
+}
+
+fn parse_workload(s: &str) -> Result<Workload, String> {
+    match s.to_lowercase().as_str() {
+        "trace" => Ok(Workload::Trace),
+        "uniform" => Ok(Workload::Uniform),
+        "attack" => Ok(Workload::Attack),
+        _ => Err(format!("Unrecognized workload: {}. Use 'trace', 'uniform', or 'attack'", s)),
+    }
 }

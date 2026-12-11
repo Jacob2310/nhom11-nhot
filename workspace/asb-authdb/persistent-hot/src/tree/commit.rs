@@ -23,17 +23,19 @@ use super::core::{CommitCachePolicy, HOTTree, HashingMode};
 /// Commit context, used to pass state between helper methods
 struct CommitContext {
     /// Temp -> Real mapping (leaf nodes)
-    ///
-    /// Uses vector indexing instead of HashMap lookup, index is TempId & !LEAF_FLAG
     temp_to_real_leaf: Vec<Option<NodeId>>,
-    /// Temp -> Real mapping (internal nodes)
-    ///
-    /// Uses vector indexing instead of HashMap lookup, index is TempId
+    /// Temp -> Real mapping (internal full nodes)
     temp_to_real_node: Vec<Option<NodeId>>,
+    /// Temp -> Real mapping (D1 delta pending nodes)
+    #[cfg(feature = "d1")]
+    temp_to_real_delta: Vec<Option<NodeId>>,
     /// Leaf DB operations
     leaf_ops: Vec<DBOp>,
     /// Node DB operations
     node_ops: Vec<DBOp>,
+    /// Deferred background consolidation items (D3)
+    #[cfg(feature = "d3")]
+    consolidation_tasks: Vec<super::delta_store::ConsolidationTask>,
     /// Current version
     version: u64,
     /// DB column number
@@ -42,14 +44,17 @@ struct CommitContext {
 
 impl CommitContext {
     /// Resolve TempId to Real NodeId
-    ///
-    /// Distinguishes between leaf and internal nodes based on LEAF_FLAG, uses vector indexing for direct access.
     #[inline]
     fn resolve_temp_to_real(&self, tid: u64) -> Option<NodeId> {
         if (tid & LEAF_FLAG) != 0 {
             let idx = (tid & !LEAF_FLAG) as usize;
             self.temp_to_real_leaf.get(idx).copied().flatten()
         } else {
+            #[cfg(feature = "d1")]
+            if (tid & crate::node::DELTA_FLAG) != 0 {
+                let idx = (tid & !crate::node::DELTA_FLAG) as usize;
+                return self.temp_to_real_delta.get(idx).copied().flatten();
+            }
             let idx = tid as usize;
             self.temp_to_real_node.get(idx).copied().flatten()
         }
@@ -183,11 +188,20 @@ impl<H: Hasher> HOTTree<H> {
         // Step 2: Initialize context
         let leaves_count = self.pending_leaves.len();
         let nodes_count = self.pending_nodes.len();
+        #[cfg(feature = "d1")]
+        let deltas_count = self.pending_deltas.len();
         let mut ctx = CommitContext {
             temp_to_real_leaf: vec![None; leaves_count],
             temp_to_real_node: vec![None; nodes_count],
+            #[cfg(feature = "d1")]
+            temp_to_real_delta: vec![None; deltas_count],
             leaf_ops: Vec::with_capacity(leaves_count),
-            node_ops: Vec::with_capacity(nodes_count),
+            node_ops: Vec::with_capacity(nodes_count + {
+                #[cfg(feature = "d1")] { deltas_count }
+                #[cfg(not(feature = "d1"))] { 0 }
+            }),
+            #[cfg(feature = "d3")]
+            consolidation_tasks: Vec::new(),
             version: self.version,
             col: self.col,
         };
@@ -210,33 +224,46 @@ impl<H: Hasher> HOTTree<H> {
         debug_assert!(
             match &self.root_ref {
                 Some(NodeRef::Temp(tid)) => {
-                    self.is_temp_node(*tid) && self.pending_nodes.contains((*tid) as usize)
+                    #[cfg(feature = "d1")]
+                    if self.is_temp_delta(*tid) {
+                        self.pending_deltas.contains((*tid & !crate::node::DELTA_FLAG) as usize)
+                    } else {
+                        self.is_temp_node(*tid) && self.pending_nodes.contains((*tid) as usize)
+                    }
+                    #[cfg(not(feature = "d1"))]
+                    {
+                        self.is_temp_node(*tid) && self.pending_nodes.contains((*tid) as usize)
+                    }
                 }
                 _ => true,
             },
-            "root_ref Temp({:?}) not found in pending_nodes",
+            "root_ref Temp({:?}) not found in pending_nodes/pending_deltas",
             self.root_ref
         );
+
+        #[cfg(feature = "d1")]
+        let deltas_empty = self.pending_deltas.is_empty();
+        #[cfg(not(feature = "d1"))]
+        let deltas_empty = true;
 
         // If root_ref is None or Real, return directly
         match self.root_ref {
             None => {
                 debug_assert!(
-                    self.pending_nodes.is_empty() && self.pending_leaves.is_empty(),
-                    "root_ref is None but pending_nodes/pending_leaves not empty"
+                    self.pending_nodes.is_empty() && deltas_empty && self.pending_leaves.is_empty(),
+                    "root_ref is None but pending arenas not empty"
                 );
                 Ok(CommitPreconditionResult::EarlyReturn((self.root_id, false)))
             }
             Some(NodeRef::Real(id)) => {
                 debug_assert!(
-                    self.pending_nodes.is_empty() && self.pending_leaves.is_empty(),
-                    "root_ref is Real but pending_nodes/pending_leaves not empty"
+                    self.pending_nodes.is_empty() && deltas_empty && self.pending_leaves.is_empty(),
+                    "root_ref is Real but pending arenas not empty"
                 );
                 Ok(CommitPreconditionResult::EarlyReturn((Some(id), false)))
             }
             Some(NodeRef::Temp(tid)) => {
-                // If no pending data, return directly
-                if self.pending_nodes.is_empty() && self.pending_leaves.is_empty() {
+                if self.pending_nodes.is_empty() && deltas_empty && self.pending_leaves.is_empty() {
                     Ok(CommitPreconditionResult::EarlyReturn((self.root_id, false)))
                 } else {
                     Ok(CommitPreconditionResult::Continue(tid))
@@ -297,22 +324,42 @@ impl<H: Hasher> HOTTree<H> {
 
     /// Process pending internal nodes (layered by height)
     fn process_pending_internal_nodes(&mut self, ctx: &mut CommitContext) -> Result<()> {
-        if self.pending_nodes.is_empty() {
+        #[cfg(feature = "d1")]
+        let deltas_empty = self.pending_deltas.is_empty();
+        #[cfg(not(feature = "d1"))]
+        let deltas_empty = true;
+
+        if self.pending_nodes.is_empty() && deltas_empty {
             return Ok(());
         }
 
         let parallel_threshold = H::PARALLEL_THRESHOLD;
-        let nodes_count = self.pending_nodes.len();
-        let mut node_cache_batch: Vec<(NodeId, PersistentHOTNode)> =
+        let nodes_count = self.pending_nodes.len() + {
+            #[cfg(feature = "d1")] { self.pending_deltas.len() }
+            #[cfg(not(feature = "d1"))] { 0 }
+        };
+        let mut node_cache_batch: Vec<(NodeId, super::core::CachedNodeSlot)> =
             Vec::with_capacity(nodes_count);
 
-        let layers = Self::drain_pending_nodes_by_height(&mut self.pending_nodes);
+        let full_layers = Self::drain_pending_nodes_by_height(&mut self.pending_nodes);
 
-        for layer_nodes in layers {
+        #[cfg(feature = "d1")]
+        let delta_layers = Self::drain_pending_deltas_by_height(&mut self.pending_deltas);
+        #[cfg(feature = "d1")]
+        let max_layers = full_layers.len().max(delta_layers.len());
+        #[cfg(not(feature = "d1"))]
+        let _max_layers = full_layers.len();
+
+        #[cfg(feature = "d1")]
+        let mut full_iter = full_layers.into_iter();
+        #[cfg(feature = "d1")]
+        let mut delta_iter = delta_layers.into_iter();
+
+        #[cfg(not(feature = "d1"))]
+        for layer_nodes in full_layers {
             if layer_nodes.is_empty() {
                 continue;
             }
-
             self.process_node_layer(
                 layer_nodes,
                 ctx,
@@ -321,17 +368,363 @@ impl<H: Hasher> HOTTree<H> {
             );
         }
 
+        #[cfg(feature = "d1")]
+        for _h in 0..max_layers {
+            let full_layer = full_iter.next().unwrap_or_default();
+            let delta_layer = delta_iter.next().unwrap_or_default();
+            if full_layer.is_empty() && delta_layer.is_empty() {
+                continue;
+            }
+            self.process_node_and_delta_layer(
+                full_layer,
+                delta_layer,
+                ctx,
+                &mut node_cache_batch,
+                parallel_threshold,
+            );
+        }
+
+        #[cfg(feature = "d1")]
+        self.pending_origins.clear();
+
         // Batch write node cache
         self.batch_update_node_cache(node_cache_batch);
         Ok(())
     }
 
+    #[cfg(feature = "d1")]
+    fn drain_pending_deltas_by_height(
+        pending_deltas: &mut PendingArena<super::delta_arena::DeltaPendingNode>,
+    ) -> Vec<Vec<(u64, super::delta_arena::DeltaPendingNode)>> {
+        if pending_deltas.is_empty() {
+            return Vec::new();
+        }
+        let mut height_counts: [usize; 64] = [0; 64];
+        let mut max_height = 0u8;
+        for d in pending_deltas.values() {
+            let eff_h = d.effective_height();
+            let h = eff_h as usize;
+            height_counts[h] += 1;
+            max_height = max_height.max(eff_h);
+        }
+        let mut layers: Vec<Vec<(u64, super::delta_arena::DeltaPendingNode)>> = (0..=max_height as usize)
+            .map(|h| Vec::with_capacity(height_counts[h]))
+            .collect();
+        for (index, d) in pending_deltas.drain() {
+            let h = d.effective_height() as usize;
+            layers[h].push((crate::node::DELTA_FLAG | (index as u64), d));
+        }
+        layers
+    }
+
+    #[cfg(feature = "d1")]
+    fn process_node_and_delta_layer(
+        &mut self,
+        full_layer: Vec<(u64, PersistentHOTNode)>,
+        delta_layer: Vec<(u64, super::delta_arena::DeltaPendingNode)>,
+        ctx: &mut CommitContext,
+        node_cache_batch: &mut Vec<(NodeId, super::core::CachedNodeSlot)>,
+        parallel_threshold: usize,
+    ) {
+        let temp_to_real_leaf = &ctx.temp_to_real_leaf;
+        let temp_to_real_node = &ctx.temp_to_real_node;
+        let temp_to_real_delta = &ctx.temp_to_real_delta;
+        let version = ctx.version;
+        #[cfg(feature = "d3")]
+        let chain_l = self.delta_chain_l;
+        #[cfg(feature = "d3")]
+        let inline_cons = self.inline_consolidate;
+
+        let resolve = |tid: u64| -> Option<NodeId> {
+            if (tid & LEAF_FLAG) != 0 {
+                let idx = (tid & !LEAF_FLAG) as usize;
+                temp_to_real_leaf.get(idx).copied().flatten()
+            } else if (tid & crate::node::DELTA_FLAG) != 0 {
+                let idx = (tid & !crate::node::DELTA_FLAG) as usize;
+                temp_to_real_delta.get(idx).copied().flatten()
+            } else {
+                let idx = tid as usize;
+                temp_to_real_node.get(idx).copied().flatten()
+            }
+        };
+
+        let track_cost = self
+            .cost_metrics
+            .enabled
+            .load(std::sync::atomic::Ordering::Relaxed);
+        if track_cost {
+            crate::hash::reset_keccak_perms();
+            crate::hash::set_keccak_perm_counting(true);
+        }
+
+        #[cfg(feature = "d1")]
+        struct LayerResult {
+            tid: u64,
+            node_id: NodeId,
+            arc_node: Arc<PersistentHOTNode>,
+            bytes: Vec<u8>,
+            cost_b: u64,
+            #[cfg(feature = "d2")]
+            cmr_out: Option<Arc<super::cmr_incr::CachedCmr>>,
+            #[cfg(feature = "d3")]
+            new_chain: u16,
+            #[cfg(feature = "d3")]
+            need_cons: bool,
+        }
+
+        // 1) Process D1 delta items
+        let process_delta = |(tid, mut delta): (u64, super::delta_arena::DeltaPendingNode)| -> LayerResult {
+            let is_full_override = delta.full_override.is_some();
+            let dirty_mask = delta.dirty_mask;
+            #[cfg(feature = "d2")]
+            let base_cmr_opt = delta.base_cmr.clone();
+            #[cfg(feature = "d3")]
+            let base_chain_len = delta.base_chain_len;
+            #[cfg(feature = "d3")]
+            let base_arc_for_d3 = if !is_full_override {
+                Some(Arc::clone(&delta.base))
+            } else {
+                None
+            };
+            let base_id = delta.base_id;
+
+            let node = if !is_full_override {
+                for e in delta.iter_entries_mut() {
+                    if let NodeRef::Temp(ctid) = e.child {
+                        let real = resolve(ctid);
+                        debug_assert!(real.is_some(), "missing temp mapping for delta child {ctid}");
+                        if let Some(real_id) = real {
+                            e.child = NodeRef::Real(real_id);
+                        }
+                    }
+                }
+                delta.into_materialized()
+            } else {
+                let mut node = delta.into_materialized();
+                let len = node.len();
+                for i in 0..len {
+                    if let NodeRef::Temp(ctid) = node.children[i] {
+                        let real = resolve(ctid);
+                        debug_assert!(real.is_some(), "missing temp mapping for delta child {ctid}");
+                        if let Some(real_id) = real {
+                            node.children[i] = NodeRef::Real(real_id);
+                        }
+                    }
+                }
+                node
+            };
+            let len = node.len();
+
+            #[cfg(feature = "d2")]
+            let (content_hash, cmr_out) = {
+                if !is_full_override {
+                    if let Some(ref base_cmr) = base_cmr_opt {
+                        if base_cmr.leaves_len == len {
+                            let mut cmr = (**base_cmr).clone();
+                            let (cmr_root, _) = cmr.update_incremental::<H>(&node, dirty_mask);
+                            let ch = super::cmr_incr::compute_content_hash_with_cmr::<H>(&node, &cmr_root);
+                            (ch, Some(Arc::new(cmr)))
+                        } else {
+                            let cmr = super::cmr_incr::CachedCmr::build::<H>(&node);
+                            let ch = super::cmr_incr::compute_content_hash_with_cmr::<H>(&node, &cmr.root());
+                            (ch, Some(Arc::new(cmr)))
+                        }
+                    } else {
+                        let cmr = super::cmr_incr::CachedCmr::build::<H>(&node);
+                        let ch = super::cmr_incr::compute_content_hash_with_cmr::<H>(&node, &cmr.root());
+                        (ch, Some(Arc::new(cmr)))
+                    }
+                } else {
+                    let cmr = super::cmr_incr::CachedCmr::build::<H>(&node);
+                    let ch = super::cmr_incr::compute_content_hash_with_cmr::<H>(&node, &cmr.root());
+                    (ch, Some(Arc::new(cmr)))
+                }
+            };
+            #[cfg(not(feature = "d2"))]
+            let content_hash = node.compute_content_hash::<H>();
+
+            let node_id = NodeId::internal_with_height(version, node.height, &content_hash);
+
+            #[cfg(not(feature = "d3"))]
+            let (bytes, cost_b) = {
+                let b = node.to_bytes().expect("node ser");
+                let cb = if !is_full_override {
+                    crate::cost_counters::d1_dirty_node_bytes(len)
+                } else {
+                    crate::cost_counters::mhot_dirty_node_bytes(len)
+                };
+                (b, cb)
+            };
+
+            #[cfg(feature = "d3")]
+            let (bytes, cost_b, new_chain, need_cons) = {
+                let next_chain = base_chain_len.saturating_add(1);
+                if next_chain >= chain_l && inline_cons {
+                    let full_b = super::delta_store::encode_full_node(&node).expect("full encode");
+                    let e_cnt = if !is_full_override {
+                        (dirty_mask.count_ones() as usize).max(1)
+                    } else {
+                        let (_, ec) = super::delta_store::StoredDeltaRecord::build(
+                            base_id,
+                            next_chain,
+                            None,
+                            &node,
+                        );
+                        ec
+                    };
+                    let cb = crate::cost_counters::nhot_delta_commit_bytes(e_cnt)
+                        + crate::cost_counters::nhot_consolidation_bytes(len);
+                    (full_b, cb, 0u16, false)
+                } else if let Some(ref base_arc) = base_arc_for_d3 {
+                    let (enc_bytes, e_cnt) = super::delta_store::StoredDeltaRecord::encode_direct_from_mask(
+                        base_id,
+                        next_chain,
+                        base_arc,
+                        &node,
+                        dirty_mask,
+                    );
+                    let need_c = next_chain >= chain_l;
+                    let cb = crate::cost_counters::nhot_delta_commit_bytes(e_cnt);
+                    (enc_bytes, cb, next_chain, need_c)
+                } else {
+                    let (rec, e_cnt) = super::delta_store::StoredDeltaRecord::build(
+                        base_id,
+                        next_chain,
+                        None,
+                        &node,
+                    );
+                    let need_c = next_chain >= chain_l;
+                    let cb = crate::cost_counters::nhot_delta_commit_bytes(e_cnt);
+                    (rec.encode(), cb, next_chain, need_c)
+                }
+            };
+
+            LayerResult {
+                tid,
+                node_id,
+                arc_node: Arc::new(node),
+                bytes,
+                cost_b,
+                #[cfg(feature = "d2")]
+                cmr_out,
+                #[cfg(feature = "d3")]
+                new_chain,
+                #[cfg(feature = "d3")]
+                need_cons,
+            }
+        };
+
+        let delta_results = maybe_parallel_map_cap!(delta_layer, parallel_threshold, process_delta);
+
+        // 2) Process full/restructured items (if any)
+        let process_full = |(tid, mut node): (u64, PersistentHOTNode)| -> LayerResult {
+            let len = node.len();
+            for i in 0..len {
+                if let NodeRef::Temp(ctid) = node.children[i] {
+                    let real = resolve(ctid);
+                    debug_assert!(real.is_some(), "missing temp mapping for full child {ctid}");
+                    if let Some(real_id) = real {
+                        node.children[i] = NodeRef::Real(real_id);
+                    }
+                }
+            }
+            #[cfg(feature = "d2")]
+            let (content_hash, cmr_out) = {
+                let cmr = super::cmr_incr::CachedCmr::build::<H>(&node);
+                let ch = super::cmr_incr::compute_content_hash_with_cmr::<H>(&node, &cmr.root());
+                (ch, Some(Arc::new(cmr)))
+            };
+            #[cfg(not(feature = "d2"))]
+            let content_hash = node.compute_content_hash::<H>();
+
+            let node_id = NodeId::internal_with_height(version, node.height, &content_hash);
+            #[cfg(not(feature = "d3"))]
+            let (bytes, cost_b) = (
+                node.to_bytes().expect("node ser"),
+                crate::cost_counters::mhot_dirty_node_bytes(len),
+            );
+            #[cfg(feature = "d3")]
+            let (bytes, cost_b, new_chain, need_cons) = (
+                super::delta_store::encode_full_node(&node).expect("full encode"),
+                crate::cost_counters::nhot_delta_commit_bytes(len.min(3)),
+                0u16,
+                false,
+            );
+            LayerResult {
+                tid,
+                node_id,
+                arc_node: Arc::new(node),
+                bytes,
+                cost_b,
+                #[cfg(feature = "d2")]
+                cmr_out,
+                #[cfg(feature = "d3")]
+                new_chain,
+                #[cfg(feature = "d3")]
+                need_cons,
+            }
+        };
+
+        let full_results = maybe_parallel_map_cap!(full_layer, parallel_threshold, process_full);
+
+        if track_cost {
+            crate::hash::set_keccak_perm_counting(false);
+            let perms = crate::hash::take_keccak_perms();
+            self.cost_metrics.add_keccak_perms(perms);
+        }
+
+        for item in delta_results.into_iter().chain(full_results.into_iter()) {
+            let tid = item.tid;
+            let node_id = item.node_id;
+            let arc_node = item.arc_node;
+            let bytes = item.bytes;
+            let cost_b = item.cost_b;
+            if track_cost {
+                self.cost_metrics
+                    .record_dirty_node_bytes(arc_node.height, cost_b);
+            }
+            ctx.node_ops.push(DBOp::Insert {
+                col: ctx.col,
+                key: node_id.raw_bytes().to_vec().into(),
+                value: bytes,
+            });
+            #[cfg(feature = "d3")]
+            let cache_chain = {
+                if item.need_cons {
+                    ctx.consolidation_tasks.push(super::delta_store::ConsolidationTask {
+                        node_id,
+                        node: Arc::clone(&arc_node),
+                    });
+                    0
+                } else {
+                    item.new_chain
+                }
+            };
+            let slot = super::core::CachedNodeSlot::from_node(
+                arc_node,
+                #[cfg(feature = "d2")]
+                item.cmr_out,
+                #[cfg(feature = "d3")]
+                cache_chain,
+            );
+            node_cache_batch.push((node_id, slot));
+
+            if (tid & crate::node::DELTA_FLAG) != 0 {
+                let idx = (tid & !crate::node::DELTA_FLAG) as usize;
+                ctx.temp_to_real_delta[idx] = Some(node_id);
+            } else {
+                ctx.temp_to_real_node[tid as usize] = Some(node_id);
+            }
+        }
+    }
+
     /// Process single layer of internal nodes
+    #[cfg(not(feature = "d1"))]
     fn process_node_layer(
         &mut self,
         layer_nodes: Vec<(u64, PersistentHOTNode)>,
         ctx: &mut CommitContext,
-        node_cache_batch: &mut Vec<(NodeId, PersistentHOTNode)>,
+        node_cache_batch: &mut Vec<(NodeId, super::core::CachedNodeSlot)>,
         parallel_threshold: usize,
     ) {
         let temp_to_real_leaf = &ctx.temp_to_real_leaf;
@@ -367,10 +760,29 @@ impl<H: Hasher> HOTTree<H> {
                 (tid, node_id, node, bytes)
             };
 
+        let track_cost = self
+            .cost_metrics
+            .enabled
+            .load(std::sync::atomic::Ordering::Relaxed);
+        if track_cost {
+            crate::hash::reset_keccak_perms();
+            crate::hash::set_keccak_perm_counting(true);
+        }
+
         let results: Vec<(u64, NodeId, PersistentHOTNode, Vec<u8>)> =
             maybe_parallel_map_cap!(layer_nodes, parallel_threshold, process_node);
 
+        if track_cost {
+            crate::hash::set_keccak_perm_counting(false);
+            let perms = crate::hash::take_keccak_perms();
+            self.cost_metrics.add_keccak_perms(perms);
+        }
+
         for (tid, node_id, node, bytes) in results {
+            if track_cost {
+                self.cost_metrics
+                    .record_mhot_dirty_node(node.height, node.len());
+            }
             #[cfg(feature = "node-stats")]
             {
                 let is_lol = Self::is_lol_candidate(&node);
@@ -383,7 +795,16 @@ impl<H: Hasher> HOTTree<H> {
                 key: node_id.raw_bytes().to_vec().into(),
                 value: bytes,
             });
-            node_cache_batch.push((node_id, node));
+            node_cache_batch.push((
+                node_id,
+                super::core::CachedNodeSlot::from_node(
+                    Arc::new(node),
+                    #[cfg(feature = "d2")]
+                    None,
+                    #[cfg(feature = "d3")]
+                    0,
+                ),
+            ));
             // Internal node TempId without LEAF_FLAG
             let idx = tid as usize;
             ctx.temp_to_real_node[idx] = Some(node_id);
@@ -404,15 +825,16 @@ impl<H: Hasher> HOTTree<H> {
 
     /// Batch update node cache (filtered by policy)
     #[inline]
-    fn batch_update_node_cache(&self, batch: Vec<(NodeId, PersistentHOTNode)>) {
+    fn batch_update_node_cache(&self, batch: Vec<(NodeId, super::core::CachedNodeSlot)>) {
         if batch.is_empty() || matches!(self.commit_cache_policy, CommitCachePolicy::None) {
             return;
         }
 
         let to_cache: Vec<_> = match self.commit_cache_policy {
-            CommitCachePolicy::MinHeight(min) => {
-                batch.into_iter().filter(|(_, n)| n.height >= min).collect()
-            }
+            CommitCachePolicy::MinHeight(min) => batch
+                .into_iter()
+                .filter(|(_, slot)| slot.node.height >= min)
+                .collect(),
             _ => batch,
         };
 
@@ -421,8 +843,8 @@ impl<H: Hasher> HOTTree<H> {
         }
 
         let mut cache = self.node_cache.borrow_mut();
-        for (id, node) in to_cache {
-            cache.insert(id, Arc::new(node));
+        for (id, slot) in to_cache {
+            cache.insert(id, slot);
         }
     }
 
@@ -441,6 +863,13 @@ impl<H: Hasher> HOTTree<H> {
         if did_write {
             let all_ops = merge_ops(ctx.leaf_ops, ctx.node_ops);
             self.db.write_buffered(DBTransaction { ops: all_ops });
+        }
+
+        #[cfg(feature = "d3")]
+        if !ctx.consolidation_tasks.is_empty() {
+            if let Some(ref c) = self.consolidator {
+                c.enqueue_batch(ctx.consolidation_tasks);
+            }
         }
 
         // Update root_id
@@ -614,6 +1043,31 @@ impl<H: Hasher> HOTTree<H> {
     /// - If `node_ref` is `Real(id)`:
     ///   - Check if `real_to_temp` already has mapping
     ///   - If not, read node from store, allocate new TempId, store in pending_nodes
+    /// Ensure node is in D1 `pending_deltas` (0 full-node clones on modification/propagation).
+    #[cfg(feature = "d1")]
+    pub fn ensure_pending_delta(&mut self, node_ref: &NodeRef) -> Result<u64> {
+        match node_ref {
+            NodeRef::Temp(tid) => Ok(*tid),
+            NodeRef::Real(node_id) => {
+                if let Some(&tid) = self.real_to_temp.get(node_id) {
+                    return Ok(tid);
+                }
+                let slot = self.get_cached_slot(node_id)?.ok_or(StoreError::NotFound)?;
+                let delta = super::delta_arena::DeltaPendingNode::new(
+                    *node_id,
+                    slot.node,
+                    #[cfg(feature = "d2")]
+                    slot.cmr,
+                    #[cfg(feature = "d3")]
+                    slot.chain_len,
+                );
+                let tid = self.alloc_delta(delta);
+                self.real_to_temp.insert(*node_id, tid);
+                Ok(tid)
+            }
+        }
+    }
+
     pub fn ensure_pending(&mut self, node_ref: &NodeRef) -> Result<u64> {
         match node_ref {
             NodeRef::Temp(tid) => Ok(*tid),
@@ -882,14 +1336,19 @@ mod tests {
         let leaf_id = NodeId::leaf(1, &[1u8; 32]);
         let node_id = NodeId::internal(1, &[2u8; 32]);
 
-        let mut ctx = CommitContext {
+        let ctx = CommitContext {
             temp_to_real_leaf: vec![None; 1],
             temp_to_real_node: vec![None; 2],
+            #[cfg(feature = "d1")]
+            temp_to_real_delta: Vec::new(),
             leaf_ops: Vec::new(),
             node_ops: Vec::new(),
+            #[cfg(feature = "d3")]
+            consolidation_tasks: Vec::new(),
             version: 1,
             col: 0,
         };
+        let mut ctx = ctx;
 
         ctx.temp_to_real_leaf[0] = Some(leaf_id);
         ctx.temp_to_real_node[1] = Some(node_id);
@@ -915,17 +1374,23 @@ mod tests {
         let mut ctx = CommitContext {
             temp_to_real_leaf: vec![Some(leaf_id_used), Some(leaf_id_unused)],
             temp_to_real_node: vec![None; 1],
+            #[cfg(feature = "d1")]
+            temp_to_real_delta: Vec::new(),
             leaf_ops: Vec::new(),
             node_ops: Vec::new(),
+            #[cfg(feature = "d3")]
+            consolidation_tasks: Vec::new(),
             version: 1,
             col: 0,
         };
 
         let mut batch = Vec::new();
+        #[cfg(not(feature = "d1"))]
         tree.process_node_layer(vec![(0, node)], &mut ctx, &mut batch, usize::MAX);
+        #[cfg(feature = "d1")]
+        tree.process_node_and_delta_layer(vec![(0, node)], Vec::new(), &mut ctx, &mut batch, usize::MAX);
 
-        // batch contains (NodeId, PersistentHOTNode)
-        let processed = &batch[0].1;
+        let processed = &batch[0].1.node;
         // Used slot should be resolved to Real
         assert!(matches!(processed.children[0], NodeRef::Real(_)));
         // Unused slot should remain Temp

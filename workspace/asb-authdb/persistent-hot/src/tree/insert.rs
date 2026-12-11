@@ -20,6 +20,8 @@ use super::core::{HOTTree, InsertStackEntry};
 pub(super) enum NodeHandle<'a> {
     Temp(&'a PersistentHOTNode),
     Real(Arc<PersistentHOTNode>),
+    #[cfg(feature = "d1")]
+    TempDelta(&'a super::delta_arena::DeltaPendingNode),
 }
 
 impl<'a> NodeHandle<'a> {
@@ -28,6 +30,28 @@ impl<'a> NodeHandle<'a> {
         match self {
             NodeHandle::Temp(node) => node,
             NodeHandle::Real(arc) => arc.as_ref(),
+            #[cfg(feature = "d1")]
+            NodeHandle::TempDelta(d) => d.full_override.as_ref().unwrap_or(&d.base),
+        }
+    }
+
+    #[inline]
+    pub(super) fn child(&self, index: usize) -> NodeRef {
+        match self {
+            NodeHandle::Temp(node) => node.children[index],
+            NodeHandle::Real(arc) => arc.children[index],
+            #[cfg(feature = "d1")]
+            NodeHandle::TempDelta(d) => d.child(index),
+        }
+    }
+
+    #[inline]
+    pub(super) fn height(&self) -> u8 {
+        match self {
+            NodeHandle::Temp(node) => node.height,
+            NodeHandle::Real(arc) => arc.height,
+            #[cfg(feature = "d1")]
+            NodeHandle::TempDelta(d) => d.effective_height(),
         }
     }
 }
@@ -151,19 +175,27 @@ impl<H: Hasher> HOTTree<H> {
 
         // Same key: update value
         if existing_key == *key {
-            let last_entry = stack.last().unwrap();
-            let last_node = self.fetch_node_for_insert(&last_entry.node_ref)?;
-            let node_ref = last_entry.node_ref;
-            let child_index = last_entry.child_index;
-            return self.handle_same_key_update(
-                stack,
-                node_ref,
-                last_node,
-                key,
-                value,
-                child_index,
-                leaf_ref,
-            );
+            self.cost_metrics.record_changed_entries(1);
+            #[cfg(feature = "d1")]
+            {
+                return self.handle_same_key_update_d1(stack, value, leaf_ref);
+            }
+            #[cfg(not(feature = "d1"))]
+            {
+                let last_entry = stack.last().unwrap();
+                let last_node = self.fetch_node_for_insert(&last_entry.node_ref)?;
+                let node_ref = last_entry.node_ref;
+                let child_index = last_entry.child_index;
+                return self.handle_same_key_update(
+                    stack,
+                    node_ref,
+                    last_node,
+                    key,
+                    value,
+                    child_index,
+                    leaf_ref,
+                );
+            }
         }
 
         // Phase 2: Calculate diff_bit and determine insert depth
@@ -275,8 +307,8 @@ impl<H: Hasher> HOTTree<H> {
                 if self.is_temp_leaf(*tid) {
                     Ok(0)
                 } else {
-                    let node = self.get_pending_node(*tid).ok_or(StoreError::NotFound)?;
-                    Ok(node.height)
+                    let h = self.pending_height(*tid).ok_or(StoreError::NotFound)?;
+                    Ok(h)
                 }
             }
         }
@@ -290,10 +322,18 @@ impl<H: Hasher> HOTTree<H> {
                 let arc_node = self.get_node(node_id)?.ok_or(StoreError::NotFound)?;
                 Ok((*arc_node).clone())
             }
-            NodeRef::Temp(tid) => self
-                .get_pending_node(*tid)
-                .cloned()
-                .ok_or(StoreError::NotFound),
+            NodeRef::Temp(tid) => {
+                #[cfg(feature = "d1")]
+                if self.is_temp_delta(*tid) {
+                    return Ok(self
+                        .get_pending_delta(*tid)
+                        .ok_or(StoreError::NotFound)?
+                        .materialize());
+                }
+                self.get_pending_node(*tid)
+                    .cloned()
+                    .ok_or(StoreError::NotFound)
+            }
         }
     }
 
@@ -308,6 +348,11 @@ impl<H: Hasher> HOTTree<H> {
                 Ok(NodeHandle::Real(arc))
             }
             NodeRef::Temp(tid) => {
+                #[cfg(feature = "d1")]
+                if self.is_temp_delta(*tid) {
+                    let d = self.get_pending_delta(*tid).ok_or(StoreError::NotFound)?;
+                    return Ok(NodeHandle::TempDelta(d));
+                }
                 let node = self.get_pending_node(*tid).ok_or(StoreError::NotFound)?;
                 Ok(NodeHandle::Temp(node))
             }
@@ -338,7 +383,7 @@ impl<H: Hasher> HOTTree<H> {
 
             let msb_index = node.first_disc_bit;
 
-            let child_ref = node.children[child_index];
+            let child_ref = node_handle.child(child_index);
 
             stack.push(InsertStackEntry {
                 node_ref: current_ref,
@@ -372,7 +417,49 @@ impl<H: Hasher> HOTTree<H> {
         }
     }
 
+    /// Handle same-key update without cloning nodes (D1 handle arena delta).
+    #[cfg(feature = "d1")]
+    fn handle_same_key_update_d1(
+        &mut self,
+        mut stack: Vec<InsertStackEntry>,
+        value: Vec<u8>,
+        child_ref: NodeRef,
+    ) -> Result<()> {
+        match child_ref {
+            NodeRef::Temp(leaf_tid) if self.is_temp_leaf(leaf_tid) => {
+                if let Some(leaf) = self.get_pending_leaf_mut(leaf_tid) {
+                    leaf.value = value;
+                }
+                Ok(())
+            }
+            NodeRef::Real(leaf_id) if leaf_id.is_leaf() => {
+                let leaf = self.get_leaf(&leaf_id)?.ok_or(StoreError::NotFound)?;
+                let new_leaf = LeafData { key: leaf.key, value };
+                let new_leaf_ref = NodeRef::Temp(self.alloc_leaf(new_leaf));
+
+                let last_entry = stack.pop().unwrap();
+                let tid = self.ensure_pending_delta(&last_entry.node_ref)?;
+                if self.is_temp_delta(tid) {
+                    let delta = self.get_pending_delta_mut(tid).unwrap();
+                    delta.set_child(last_entry.child_index, new_leaf_ref, None, Some(0));
+                } else {
+                    let n = self.get_pending_node_mut(tid).unwrap();
+                    n.children[last_entry.child_index] = new_leaf_ref;
+                }
+
+                if stack.is_empty() {
+                    self.root_ref = Some(NodeRef::Temp(tid));
+                    Ok(())
+                } else {
+                    self.propagate_pointer_updates_deferred(stack, NodeRef::Temp(tid), 0)
+                }
+            }
+            _ => unreachable!("Two-phase insert: child should always be a leaf"),
+        }
+    }
+
     /// Handle update for same key (for two-phase insert)
+    #[cfg(not(feature = "d1"))]
     #[allow(clippy::too_many_arguments)]
     fn handle_same_key_update(
         &mut self,
@@ -426,6 +513,7 @@ impl<H: Hasher> HOTTree<H> {
     /// # Parameters
     ///
     /// - `leaf_count_delta`: Leaf count change, propagated to ancestor nodes
+    #[cfg_attr(feature = "d1", allow(dead_code))]
     fn update_node_child_deferred(
         &mut self,
         stack: Vec<InsertStackEntry>,
@@ -468,6 +556,7 @@ impl<H: Hasher> HOTTree<H> {
         new_leaf_ref: NodeRef,
     ) -> Result<()> {
         let bi_node_height: u8 = 1;
+        self.cost_metrics.record_changed_entries(2);
 
         if parent_node.height > bi_node_height {
             // ===== Intermediate Node Creation =====
@@ -502,16 +591,17 @@ impl<H: Hasher> HOTTree<H> {
                         Ok(())
                     }
                 }
-                NodeRef::Real(_) => {
+                NodeRef::Real(old_id) => {
                     let mut new_parent = parent_node;
                     new_parent.children[affected_index] = new_child_ref;
                     new_parent.child_leaf_count[affected_index] = 2; // Intermediate node contains 2 leaves
+                    let _ = old_id;
                     self.store_or_propagate_deferred(current_ref, new_parent, std::mem::take(stack), 1) // Add 1 leaf
                 }
             }
         } else {
             // ===== Parent Pull Up =====
-            if parent_node.len() < 32 {
+            if parent_node.len() < crate::node::MAX_FANOUT {
                 let bi_node = BiNode::from_existing_and_new(
                     diff_bit,
                     existing_key,
@@ -590,11 +680,12 @@ impl<H: Hasher> HOTTree<H> {
         insert_info: &InsertInformation,
         leaf_ref: NodeRef,
     ) -> Result<()> {
+        self.cost_metrics.record_changed_entries(1);
         match current_ref {
             NodeRef::Temp(tid) => {
                 // ===== Temp path: attempt in-place modification =====
                 // First check if overflow is needed (within immutable borrow scope)
-                let is_full = node.len() >= 32;
+                let is_full = node.len() >= crate::node::MAX_FANOUT;
 
                 if is_full {
                     // Overflow: use scope isolation, no clone needed
@@ -623,7 +714,7 @@ impl<H: Hasher> HOTTree<H> {
             }
             NodeRef::Real(_) => {
                 // ===== Real path: maintain COW semantics =====
-                if node.len() >= 32 {
+                if node.len() >= crate::node::MAX_FANOUT {
                     return self.handle_overflow_normal_insert_deferred(
                         stack,
                         current_ref,
@@ -695,7 +786,7 @@ impl<H: Hasher> HOTTree<H> {
 
             // Get new child node's height
             let new_child_height = match new_child_ref {
-                NodeRef::Temp(tid) => self.get_pending_node(tid).map(|n| n.height).unwrap_or(0),
+                NodeRef::Temp(tid) => self.pending_height(tid).unwrap_or(0),
                 NodeRef::Real(_) => 0, // Should not happen
             };
 

@@ -49,14 +49,14 @@ impl CompactMultiproof {
         // Sort and deduplicate
         let sorted_indices: BTreeSet<usize> = indices.iter().copied().collect();
 
-        debug_assert!(leaves.len() <= 32, "HOT node fanout exceeds 32");
+        debug_assert!(leaves.len() <= crate::node::MAX_FANOUT, "HOT node fanout exceeds MAX_FANOUT");
 
         let padded_len = leaves.len().next_power_of_two();
         let depth = padded_len.trailing_zeros() as usize;
 
         // Pad leaves (fixed-size stack buffer)
-        let mut buf_a = [[0u8; 32]; 32];
-        let mut buf_b = [[0u8; 32]; 32];
+        let mut buf_a = [[0u8; 32]; crate::node::MAX_FANOUT];
+        let mut buf_b = [[0u8; 32]; crate::node::MAX_FANOUT];
         buf_a[..leaves.len()].copy_from_slice(leaves);
         for i in leaves.len()..padded_len {
             buf_a[i] = PersistentHOTNode::ZERO_HASH;
