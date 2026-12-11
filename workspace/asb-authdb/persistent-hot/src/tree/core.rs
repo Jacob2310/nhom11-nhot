@@ -493,6 +493,8 @@ pub struct HOTTree<H: Hasher = Blake3Hasher> {
     pub inline_consolidate: bool,
     #[cfg(feature = "d3")]
     pub consolidator: Option<super::delta_store::BackgroundConsolidator>,
+    #[cfg(feature = "d3")]
+    pub(crate) deferred_consolidation_tasks: std::cell::RefCell<Vec<super::delta_store::ConsolidationTask>>,
 
     // ===== Async Flush Support =====
     /// Flush interval: flush once every N epochs
@@ -637,6 +639,8 @@ impl<H: Hasher> HOTTree<H> {
             inline_consolidate: false,
             #[cfg(feature = "d3")]
             consolidator,
+            #[cfg(feature = "d3")]
+            deferred_consolidation_tasks: std::cell::RefCell::new(Vec::new()),
             // Async Flush support
             #[cfg(feature = "async-flush")]
             flush_interval: 0, // Default: flush on every commit

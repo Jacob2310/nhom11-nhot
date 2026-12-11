@@ -38,6 +38,7 @@ rayon = { version = ">=1.5", optional = true }
 
 [dev-dependencies]
 kvdb-memorydb = { workspace = true }
+parity-util-mem = { workspace = true }
 criterion = "0.3"
 # Alternative cache implementations (for benchmark comparison only)
 lru = "0.7"           # Original LRU implementation, for baseline comparison

@@ -984,16 +984,9 @@ impl<H: Hasher> HOTTree<H> {
 
         #[cfg(feature = "d3")]
         if !ctx.consolidation_tasks.is_empty() {
-            let t_c = track_phases.then(std::time::Instant::now);
-            if let Some(ref c) = self.consolidator {
-                c.enqueue_batch(ctx.consolidation_tasks);
-            }
-            if let Some(t0) = t_c {
-                self.cost_metrics.phase_consolidator_enq_ns.fetch_add(
-                    t0.elapsed().as_nanos() as u64,
-                    std::sync::atomic::Ordering::Relaxed,
-                );
-            }
+            self.deferred_consolidation_tasks
+                .borrow_mut()
+                .extend(ctx.consolidation_tasks);
         }
 
         // Update root_id
@@ -1053,29 +1046,58 @@ impl<H: Hasher> HOTTree<H> {
             return Ok(result);
         }
 
-        // Decide whether to execute flush based on flush_interval
-        let t_fl = track_phases.then(std::time::Instant::now);
+        // Decide whether to execute flush based on flush_interval, then enqueue D3 consolidation
+        // only after flush() commits buffered delta writes so flush cannot clobber consolidated full nodes.
         #[cfg(feature = "async-flush")]
-        {
+        let _did_flush = {
             self.unflushed_epochs += 1;
             if self.flush_interval == 0 || self.unflushed_epochs >= self.flush_interval {
+                let t_fl = track_phases.then(std::time::Instant::now);
                 self.db
                     .flush()
                     .map_err(|e| StoreError::StorageError(e.to_string()))?;
+                if let Some(t0) = t_fl {
+                    self.cost_metrics.phase_db_write_ns.fetch_add(
+                        t0.elapsed().as_nanos() as u64,
+                        std::sync::atomic::Ordering::Relaxed,
+                    );
+                }
                 self.unflushed_epochs = 0;
+                true
+            } else {
+                false
             }
-        }
+        };
         #[cfg(not(feature = "async-flush"))]
-        {
+        let _did_flush = {
+            let t_fl = track_phases.then(std::time::Instant::now);
             self.db
                 .flush()
                 .map_err(|e| StoreError::StorageError(e.to_string()))?;
-        }
-        if let Some(t0) = t_fl {
-            self.cost_metrics.phase_db_write_ns.fetch_add(
-                t0.elapsed().as_nanos() as u64,
-                std::sync::atomic::Ordering::Relaxed,
-            );
+            if let Some(t0) = t_fl {
+                self.cost_metrics.phase_db_write_ns.fetch_add(
+                    t0.elapsed().as_nanos() as u64,
+                    std::sync::atomic::Ordering::Relaxed,
+                );
+            }
+            true
+        };
+
+        #[cfg(feature = "d3")]
+        if _did_flush {
+            let tasks = std::mem::take(&mut *self.deferred_consolidation_tasks.borrow_mut());
+            if !tasks.is_empty() {
+                let t_c = track_phases.then(std::time::Instant::now);
+                if let Some(ref c) = self.consolidator {
+                    c.enqueue_batch(tasks);
+                }
+                if let Some(t0) = t_c {
+                    self.cost_metrics.phase_consolidator_enq_ns.fetch_add(
+                        t0.elapsed().as_nanos() as u64,
+                        std::sync::atomic::Ordering::Relaxed,
+                    );
+                }
+            }
         }
 
         Ok(result)
@@ -1437,6 +1459,15 @@ impl<H: Hasher> HOTTree<H> {
             // Use current version as wait target
             let current_epoch = if self.version > 0 { self.version - 1 } else { 0 };
             manager.wait_all_flushes(current_epoch);
+            #[cfg(feature = "d3")]
+            {
+                let tasks = std::mem::take(&mut *self.deferred_consolidation_tasks.borrow_mut());
+                if !tasks.is_empty() {
+                    if let Some(ref c) = self.consolidator {
+                        c.enqueue_batch(tasks);
+                    }
+                }
+            }
             Ok(())
         } else {
             Err(StoreError::InvalidState(

@@ -3929,6 +3929,7 @@ dependencies = [
  "kvdb",
  "kvdb-memorydb",
  "lru 0.7.8",
+ "parity-util-mem 0.5.2",
  "rand 0.8.5",
  "rayon",
  "rustc-hash 2.1.1",

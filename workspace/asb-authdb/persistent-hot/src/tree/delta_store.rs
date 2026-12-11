@@ -669,4 +669,106 @@ mod tests {
         assert_eq!(delta_cnt, expected_cnt);
         assert_eq!(delta_bytes, rec.encode());
     }
+
+    #[cfg(all(feature = "d1", feature = "d3"))]
+    #[test]
+    fn test_d3_consolidation_not_clobbered_by_buffered_flush() {
+        use std::io;
+        use kvdb::DBValue;
+        use crate::hash::Blake3Hasher;
+        use crate::tree::core::{CommitCachePolicy, HashingMode, HOTTree};
+
+        struct BufferedTestDb {
+            inner: kvdb_memorydb::InMemory,
+            buffered: Mutex<Vec<DBOp>>,
+        }
+
+        impl BufferedTestDb {
+            fn new() -> Self {
+                Self {
+                    inner: kvdb_memorydb::create(1),
+                    buffered: Mutex::new(Vec::new()),
+                }
+            }
+        }
+
+        impl parity_util_mem::MallocSizeOf for BufferedTestDb {
+            fn size_of(&self, _ops: &mut parity_util_mem::MallocSizeOfOps) -> usize {
+                0
+            }
+        }
+
+        impl KeyValueDB for BufferedTestDb {
+            fn get(&self, col: u32, key: &[u8]) -> io::Result<Option<DBValue>> {
+                self.inner.get(col, key)
+            }
+            fn get_by_prefix(&self, col: u32, prefix: &[u8]) -> Option<Box<[u8]>> {
+                self.inner.get_by_prefix(col, prefix)
+            }
+            fn write_buffered(&self, transaction: DBTransaction) {
+                self.buffered.lock().unwrap().extend(transaction.ops);
+            }
+            fn flush(&self) -> io::Result<()> {
+                // Simulate RocksDB write batch flush delay so an early consolidator write would be overwritten.
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                let ops = std::mem::take(&mut *self.buffered.lock().unwrap());
+                if !ops.is_empty() {
+                    self.inner.write_buffered(DBTransaction { ops });
+                }
+                self.inner.flush()
+            }
+            fn write(&self, transaction: DBTransaction) -> io::Result<()> {
+                // BackgroundConsolidator uses synchronous db.write(); commit directly to backing store.
+                self.inner.write_buffered(transaction);
+                self.inner.flush()
+            }
+            fn iter<'a>(&'a self, col: u32) -> Box<dyn Iterator<Item = (Box<[u8]>, Box<[u8]>)> + 'a> {
+                self.inner.iter(col)
+            }
+            fn iter_from_prefix<'a>(
+                &'a self,
+                col: u32,
+                prefix: &'a [u8],
+            ) -> Box<dyn Iterator<Item = (Box<[u8]>, Box<[u8]>)> + 'a> {
+                self.inner.iter_from_prefix(col, prefix)
+            }
+            fn restore(&self, new_db: &str) -> io::Result<()> {
+                self.inner.restore(new_db)
+            }
+        }
+
+        let db: Arc<dyn KeyValueDB> = Arc::new(BufferedTestDb::new());
+        let mut tree = HOTTree::<Blake3Hasher>::with_mode(db, 0, HashingMode::Deferred)
+            .with_commit_cache_policy(CommitCachePolicy::All)
+            .with_chain_limit(8);
+        tree.cost_metrics.enabled.store(true, Ordering::Relaxed);
+
+        let initial_keys = MAX_FANOUT + 8;
+        for i in 0..initial_keys {
+            let mut k = [0u8; 32];
+            k[0..8].copy_from_slice(&(i as u64).to_be_bytes());
+            tree.insert(&k, vec![0x11u8; 32]).unwrap();
+        }
+        tree.commit(1).unwrap();
+
+        let hot_key = [0u8; 32];
+        let mut last_val = Vec::new();
+        for ep in 2..=20u64 {
+            last_val = vec![ep as u8; 32];
+            tree.insert(&hot_key, last_val.clone()).unwrap();
+            tree.commit(ep).unwrap();
+        }
+        tree.wait_consolidation();
+
+        tree.node_cache.borrow_mut().clear();
+        let got = tree.lookup(&hot_key).unwrap();
+        assert_eq!(got.as_deref(), Some(last_val.as_slice()));
+
+        let snap = tree.cost_metrics.snapshot();
+        assert!(
+            snap.max_chain_seen <= 8,
+            "D3 delta chain exceeded L=8 (max_chain_seen={}): flush clobbered consolidated Full node!",
+            snap.max_chain_seen
+        );
+    }
 }
