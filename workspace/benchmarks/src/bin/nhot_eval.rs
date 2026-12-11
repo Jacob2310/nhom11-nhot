@@ -410,7 +410,7 @@ fn run_build_checkpoint(args: &[String]) {
                 num_keys, db_dir, cache_mb
             );
             set_mpt_metrics_enabled(false);
-            let mut jdb = parity_journaldb::new(kv, Algorithm::OverlayRecent, 0);
+            let mut jdb = parity_journaldb::new(kv, Algorithm::Archive, 0);
             let mut root = RlpNodeCodec::<DBHasher>::hashed_null_node();
             let batch_size = 100_000u64;
             let mut inserted = 0u64;
@@ -1189,7 +1189,7 @@ fn run_prepare_attack(args: &[String]) {
             set_mpt_metrics_enabled(false);
             let db = open_rocksdb(&mpt_10m_atk_dir, cache_mb);
             let kv: Arc<dyn KeyValueDB> = Arc::clone(&db) as Arc<dyn KeyValueDB>;
-            let mut jdb = parity_journaldb::new(kv, Algorithm::OverlayRecent, 0);
+            let mut jdb = parity_journaldb::new(kv, Algorithm::Archive, 0);
             {
                 let hash_db = jdb.as_hash_db_mut();
                 let mut trie = TrieDBMut::from_existing(hash_db, &mut mroot).unwrap();
@@ -1396,7 +1396,7 @@ fn run_single_mpt(
     let prefix16 = weth_prefix16();
     let db = open_rocksdb(work_dir, cache_mb);
     let kv: Arc<dyn KeyValueDB> = Arc::clone(&db) as Arc<dyn KeyValueDB>;
-    let mut jdb = parity_journaldb::new(kv, Algorithm::OverlayRecent, 0);
+    let mut jdb = parity_journaldb::new(kv, Algorithm::Archive, 0);
 
     let mut prng: u64 = 0x9E37_79B9_7F4A_7C15u64
         ^ ((round as u64) << 32)
@@ -1689,7 +1689,7 @@ fn run_audit_single_write(args: &[String]) {
         let (_n, mv, mut mroot) = load_mpt_checkpoint_meta(&ckpt_root.join("mpt_1m"));
         let db = open_rocksdb(&mpt_work, cache_mb);
         let kv: Arc<dyn KeyValueDB> = Arc::clone(&db) as Arc<dyn KeyValueDB>;
-        let mut jdb = parity_journaldb::new(kv, Algorithm::OverlayRecent, 0);
+        let mut jdb = parity_journaldb::new(kv, Algorithm::Archive, 0);
 
         reset_mpt_metrics();
         set_mpt_trace_enabled(true);
@@ -1875,7 +1875,7 @@ fn run_single_mpt_warm_linearity(
     let prefix16 = weth_prefix16();
     let db = open_rocksdb(work_dir, cache_mb);
     let kv: Arc<dyn KeyValueDB> = Arc::clone(&db) as Arc<dyn KeyValueDB>;
-    let mut jdb = parity_journaldb::new(kv, Algorithm::OverlayRecent, 0);
+    let mut jdb = parity_journaldb::new(kv, Algorithm::Archive, 0);
     set_mpt_metrics_enabled(false);
 
     let warmup_units = 20usize;

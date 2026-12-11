@@ -738,7 +738,7 @@ pub fn run_mpt_trace(args: &[String]) {
         let (_num_keys, base_ver, mut root) = load_mpt_checkpoint_meta(&ckpt_dir);
         let db = open_rocksdb(&work_dir, cache_mb);
         let kv: Arc<dyn KeyValueDB> = Arc::clone(&db) as Arc<dyn KeyValueDB>;
-        let mut jdb = parity_journaldb::new(kv, Algorithm::OverlayRecent, 0);
+        let mut jdb = parity_journaldb::new(kv, Algorithm::Archive, 0);
 
         let total_units = warmup_units + units;
         let mut b_vec = Vec::with_capacity(units);
@@ -893,7 +893,7 @@ pub fn run_throughput(args: &[String]) {
                 let (num_keys, base_ver, mut root) = load_mpt_checkpoint_meta(&ckpt_dir);
                 let db = open_rocksdb(&work_dir, cache_mb);
                 let kv: Arc<dyn KeyValueDB> = Arc::clone(&db) as Arc<dyn KeyValueDB>;
-                let mut jdb = parity_journaldb::new(kv, Algorithm::OverlayRecent, 0);
+                let mut jdb = parity_journaldb::new(kv, Algorithm::Archive, 0);
                 let prefix16 = weth_prefix16();
                 let mut prng = 0x7777_0000u64 ^ (r as u64);
                 let mut t_vec = Vec::with_capacity(units);
@@ -1196,7 +1196,7 @@ pub fn run_build_trace_ckpts(args: &[String]) {
         let db = open_rocksdb(&mpt_dir, cache_mb);
         let kv: Arc<dyn KeyValueDB> = Arc::clone(&db) as Arc<dyn KeyValueDB>;
         set_mpt_metrics_enabled(false);
-        let mut jdb = parity_journaldb::new(kv, Algorithm::OverlayRecent, 0);
+        let mut jdb = parity_journaldb::new(kv, Algorithm::Archive, 0);
         let mut root = RlpNodeCodec::<DBHasher>::hashed_null_node();
         let mut epoch = 0usize;
         for chunk in all_keys.chunks(100_000) {
