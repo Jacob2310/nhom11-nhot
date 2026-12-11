@@ -295,6 +295,7 @@ fn run_build_checkpoint(args: &[String]) {
     let mut num_keys: u64 = 10_000_000;
     let mut db_dir = PathBuf::from("/home/unean/kiet_nhot_work/checkpoints/hot_k32_10m");
     let mut cache_mb: usize = 2048;
+    let mut chunk_size: u64 = 10_000_000;
 
     let mut i = 0;
     while i < args.len() {
@@ -315,6 +316,10 @@ fn run_build_checkpoint(args: &[String]) {
                 cache_mb = args[i + 1].parse().expect("cache-mb");
                 i += 2;
             }
+            "--chunk-size" => {
+                chunk_size = args[i + 1].parse().expect("chunk-size");
+                i += 2;
+            }
             other => panic!("Unknown flag for build-checkpoint: {}", other),
         }
     }
@@ -329,37 +334,75 @@ fn run_build_checkpoint(args: &[String]) {
 
     match scheme.as_str() {
         "hot" => {
-            println!(
-                "[Checkpoint HOT k={} keccak] Building {} keys in 1 commit into {:?} (cache={}MB)...",
-                MAX_FANOUT, num_keys, db_dir, cache_mb
-            );
-            let mut tree = HOTTree::<Keccak256Hasher>::with_mode(kv, 0, HashingMode::Deferred)
-                .with_commit_cache_policy(CommitCachePolicy::None);
-            tree.cost_metrics.enabled.store(false, Ordering::Relaxed);
-            for k_id in 0..num_keys {
-                let key = synthetic_holder_key(&prefix16, k_id);
-                let mut val = [0u8; 32];
-                val[24..32].copy_from_slice(&(k_id + 1000).to_be_bytes());
-                tree.insert(&key, val.to_vec()).expect("insert ok");
-                if (k_id + 1) % 1_000_000 == 0 || k_id + 1 == num_keys {
-                    println!(
-                        "  [HOT] inserted {}/{} keys in {:.1}s",
-                        k_id + 1,
-                        num_keys,
-                        t0.elapsed().as_secs_f64()
-                    );
+            if num_keys <= chunk_size {
+                println!(
+                    "[Checkpoint HOT k={} keccak] Building {} keys in 1 commit into {:?} (cache={}MB)...",
+                    MAX_FANOUT, num_keys, db_dir, cache_mb
+                );
+                let mut tree = HOTTree::<Keccak256Hasher>::with_mode(kv, 0, HashingMode::Deferred)
+                    .with_commit_cache_policy(CommitCachePolicy::None);
+                tree.cost_metrics.enabled.store(false, Ordering::Relaxed);
+                for k_id in 0..num_keys {
+                    let key = synthetic_holder_key(&prefix16, k_id);
+                    let mut val = [0u8; 32];
+                    val[24..32].copy_from_slice(&(k_id + 1000).to_be_bytes());
+                    tree.insert(&key, val.to_vec()).expect("insert ok");
+                    if (k_id + 1) % 1_000_000 == 0 || k_id + 1 == num_keys {
+                        println!(
+                            "  [HOT] inserted {}/{} keys in {:.1}s",
+                            k_id + 1,
+                            num_keys,
+                            t0.elapsed().as_secs_f64()
+                        );
+                    }
                 }
+                tree.commit(0).expect("commit ok");
+                db.compact_all().expect("compact_all");
+                let root_id = tree.root_id.expect("root_id");
+                write_hot_checkpoint_meta(&db_dir, num_keys, tree.version, &root_id);
+                println!(
+                    "[Checkpoint HOT] Done in {:.2}s (height={}, root={})",
+                    t0.elapsed().as_secs_f64(),
+                    root_id.height(),
+                    to_hex(&root_id.raw_bytes()[..16])
+                );
+            } else {
+                println!(
+                    "[Checkpoint HOT k={} keccak] Building {} keys in chunks of {} into {:?} (cache={}MB)...",
+                    MAX_FANOUT, num_keys, chunk_size, db_dir, cache_mb
+                );
+                let mut tree = HOTTree::<Keccak256Hasher>::with_mode(kv, 0, HashingMode::Deferred)
+                    .with_commit_cache_policy(CommitCachePolicy::NodesOnly);
+                tree.cost_metrics.enabled.store(false, Ordering::Relaxed);
+                let mut start = 0u64;
+                let mut epoch = 0u64;
+                while start < num_keys {
+                    let end = (start + chunk_size).min(num_keys);
+                    for k_id in start..end {
+                        let key = synthetic_holder_key(&prefix16, k_id);
+                        let mut val = [0u8; 32];
+                        val[24..32].copy_from_slice(&(k_id + 1000).to_be_bytes());
+                        tree.insert(&key, val.to_vec()).expect("insert ok");
+                    }
+                    tree.commit(epoch).expect("commit chunk ok");
+                    db.flush_memtables().unwrap();
+                    println!(
+                        "  [HOT] committed chunk {}..{} ({}/{}) in {:.1}s",
+                        start, end, end, num_keys, t0.elapsed().as_secs_f64()
+                    );
+                    start = end;
+                    epoch += 1;
+                }
+                db.compact_all().expect("compact_all");
+                let root_id = tree.root_id.expect("root_id");
+                write_hot_checkpoint_meta(&db_dir, num_keys, tree.version, &root_id);
+                println!(
+                    "[Checkpoint HOT] Done in {:.2}s (height={}, root={})",
+                    t0.elapsed().as_secs_f64(),
+                    root_id.height(),
+                    to_hex(&root_id.raw_bytes()[..16])
+                );
             }
-            tree.commit(0).expect("commit ok");
-            db.compact_all().expect("compact_all");
-            let root_id = tree.root_id.expect("root_id");
-            write_hot_checkpoint_meta(&db_dir, num_keys, tree.version, &root_id);
-            println!(
-                "[Checkpoint HOT] Done in {:.2}s (height={}, root={})",
-                t0.elapsed().as_secs_f64(),
-                root_id.height(),
-                to_hex(&root_id.raw_bytes()[..16])
-            );
         }
         "mpt" => {
             println!(
