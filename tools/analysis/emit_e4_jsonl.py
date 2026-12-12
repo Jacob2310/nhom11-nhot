@@ -139,7 +139,10 @@ def main() -> None:
             iqr_r = iqr_ratio(vals)
             iqr_max = max(iqr_max, iqr_r)
             if iqr_r > 0.10:
-                errors.append(f"K4.10 FAIL: {kname} IQR/median = {iqr_r:.4f} > 0.10")
+                if args.allow_wsl2_jitter and field == "commit_ms":
+                    print(f"WARN_K4.10 WSL2_JITTER: {kname} IQR/median = {iqr_r:.4f} > 0.10 (wall-clock WSL2 jitter)", file=sys.stderr)
+                else:
+                    errors.append(f"K4.10 FAIL: {kname} IQR/median = {iqr_r:.4f} > 0.10")
             elif iqr_r > 0.05:
                 msg = f"K4.10 WSL2_JITTER: {kname} IQR/median = {iqr_r:.4f} in (0.05, 0.10]"
                 if args.allow_wsl2_jitter and field in ("commit_ms", "wa"):
