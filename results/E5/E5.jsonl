@@ -1,0 +1,495 @@
+{"key": "bNAdv", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheB", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "skNThirtytwo", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "slBEight", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "bNAdv", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheB", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "skNThirtytwo", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "slBEight", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "bNAdv", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheB", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "skNThirtytwo", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "slBEight", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "bNAdv", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheB", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "skNThirtytwo", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "slBEight", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "bNAdv", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheB", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "skNThirtytwo", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "slBEight", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "bNAdv", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheB", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "skNThirtytwo", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "slBEight", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "bNAdv", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheB", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "skNThirtytwo", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "slBEight", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "bNAdv", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheB", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "skNThirtytwo", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "slBEight", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "bNAdv", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheB", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "skNThirtytwo", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "slBEight", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "bNAdv", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheB", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "skNThirtytwo", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "slBEight", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "C7 alias of bNAdv"}
+{"key": "hNAdv", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "C7 alias of hNAdv"}
+{"key": "hNAdv", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "C7 alias of hNAdv"}
+{"key": "hNAdv", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "C7 alias of hNAdv"}
+{"key": "hNAdv", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "C7 alias of hNAdv"}
+{"key": "hNAdv", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "C7 alias of hNAdv"}
+{"key": "hNAdv", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "C7 alias of hNAdv"}
+{"key": "hNAdv", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "C7 alias of hNAdv"}
+{"key": "hNAdv", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "C7 alias of hNAdv"}
+{"key": "hNAdv", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "C7 alias of hNAdv"}
+{"key": "hNAdv", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "C7 alias of hNAdv"}
+{"key": "cNAdv", "value": 53.911, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheC", "value": 53.911, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "C7 alias of cNAdv"}
+{"key": "cNAdv", "value": 52.144, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheC", "value": 52.144, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "C7 alias of cNAdv"}
+{"key": "cNAdv", "value": 50.425, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheC", "value": 50.425, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "C7 alias of cNAdv"}
+{"key": "cNAdv", "value": 49.902, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheC", "value": 49.902, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "C7 alias of cNAdv"}
+{"key": "cNAdv", "value": 50.602, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheC", "value": 50.602, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "C7 alias of cNAdv"}
+{"key": "cNAdv", "value": 48.727, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheC", "value": 48.727, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "C7 alias of cNAdv"}
+{"key": "cNAdv", "value": 50.579, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheC", "value": 50.579, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "C7 alias of cNAdv"}
+{"key": "cNAdv", "value": 50.049, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheC", "value": 50.049, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "C7 alias of cNAdv"}
+{"key": "cNAdv", "value": 51.931, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheC", "value": 51.931, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "C7 alias of cNAdv"}
+{"key": "cNAdv", "value": 54.741, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "abCacheC", "value": 54.741, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "C7 alias of cNAdv"}
+{"key": "waNAdv", "value": 2.4801, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "waNAdv", "value": 2.4801, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "waNAdv", "value": 2.4801, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "waNAdv", "value": 2.4801, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "waNAdv", "value": 2.4801, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "waNAdv", "value": 2.4801, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "waNAdv", "value": 2.4801, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "waNAdv", "value": 2.4801, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "waNAdv", "value": 2.4801, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "waNAdv", "value": 2.4821, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "N-HOT k=32 L=8 attack"}
+{"key": "bNTrace", "value": 627.253, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "bNTrace", "value": 654.542, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "bNTrace", "value": 632.557, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "bNTrace", "value": 664.184, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "bNTrace", "value": 664.667, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "bNTrace", "value": 658.126, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "bNTrace", "value": 671.606, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "bNTrace", "value": 656.833, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "bNTrace", "value": 642.554, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "bNTrace", "value": 652.896, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "hNTrace", "value": 11.535, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "hNTrace", "value": 12.005, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "hNTrace", "value": 12.283, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "hNTrace", "value": 12.642, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "hNTrace", "value": 12.388, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "hNTrace", "value": 12.132, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "hNTrace", "value": 12.411, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "hNTrace", "value": 12.206, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "hNTrace", "value": 11.839, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "hNTrace", "value": 12.087, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "cNTrace", "value": 15.053, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "cNTrace", "value": 15.064, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "cNTrace", "value": 11.741, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "cNTrace", "value": 10.61, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "cNTrace", "value": 15.275, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "cNTrace", "value": 13.746, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "cNTrace", "value": 10.787, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "cNTrace", "value": 12.046, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "cNTrace", "value": 11.478, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "cNTrace", "value": 12.441, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "waNTrace", "value": 4.081, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "waNTrace", "value": 4.1566, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "waNTrace", "value": 4.1117, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "waNTrace", "value": 3.9962, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "waNTrace", "value": 3.997, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "waNTrace", "value": 4.073, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "waNTrace", "value": 4.0985, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "waNTrace", "value": 4.1381, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "waNTrace", "value": 4.1331, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "waNTrace", "value": 4.0744, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "N-HOT k=32 L=8 trace"}
+{"key": "bNUni", "value": 827.725, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "bNUni", "value": 826.636, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "bNUni", "value": 827.623, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "bNUni", "value": 827.234, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "bNUni", "value": 828.7, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "bNUni", "value": 827.37, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "bNUni", "value": 827.76, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "bNUni", "value": 827.706, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "bNUni", "value": 828.201, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "bNUni", "value": 827.819, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "hNUni", "value": 15.912, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "hNUni", "value": 15.909, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "hNUni", "value": 15.906, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "hNUni", "value": 15.907, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "hNUni", "value": 15.913, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "hNUni", "value": 15.906, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "hNUni", "value": 15.908, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "hNUni", "value": 15.915, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "hNUni", "value": 15.909, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "hNUni", "value": 15.911, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "cNUni", "value": 70.854, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "cNUni", "value": 69.778, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "cNUni", "value": 72.898, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "cNUni", "value": 68.981, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "cNUni", "value": 69.69, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "cNUni", "value": 70.352, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "cNUni", "value": 69.616, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "cNUni", "value": 70.994, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "cNUni", "value": 68.418, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "cNUni", "value": 70.061, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "waNUni", "value": 1.9346, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "waNUni", "value": 1.9346, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "waNUni", "value": 1.9347, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "waNUni", "value": 1.9347, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "waNUni", "value": 1.9345, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "waNUni", "value": 1.9346, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "waNUni", "value": 1.9346, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "waNUni", "value": 1.9345, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "waNUni", "value": 1.9347, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "waNUni", "value": 1.9348, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "N-HOT k=32 L=8 uniform"}
+{"key": "ciNB", "value": 0.016494, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "95% bootstrap CI (10000, seed=2026)"}
+{"key": "ciNC", "value": 0.154735, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "95% bootstrap CI (10000, seed=2026)"}
+{"key": "ciNP", "value": 0.017462, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "95% bootstrap CI (10000, seed=2026)"}
+{"key": "ciNW", "value": 0.011908, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "95% bootstrap CI (10000, seed=2026)"}
+{"key": "abArenaB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaP", "value": 70.505, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaC", "value": 114.807, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaP", "value": 70.505, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaC", "value": 119.746, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaP", "value": 70.505, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaC", "value": 109.6, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaP", "value": 70.505, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaC", "value": 104.096, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaP", "value": 70.505, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaC", "value": 104.553, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaP", "value": 70.505, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaC", "value": 117.203, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaP", "value": 70.505, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaC", "value": 102.677, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaP", "value": 70.505, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaC", "value": 104.894, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaP", "value": 70.505, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaC", "value": 107.08, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaP", "value": 70.505, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abArenaC", "value": 100.815, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Ablation d1_rounds.jsonl"}
+{"key": "abIncrB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrC", "value": 92.183, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrC", "value": 108.876, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrC", "value": 96.408, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrC", "value": 102.258, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrC", "value": 105.601, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrC", "value": 99.641, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrC", "value": 94.831, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrC", "value": 100.542, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrC", "value": 101.122, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrB", "value": 6364.379, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abIncrC", "value": 91.12, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Ablation d12_rounds.jsonl"}
+{"key": "abDeltaB", "value": 1098.17, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaC", "value": 54.187, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaB", "value": 1098.123, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaC", "value": 50.935, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaB", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaC", "value": 49.84, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaB", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaC", "value": 55.512, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaB", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaC", "value": 51.651, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaB", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaC", "value": 55.103, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaB", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaC", "value": 52.478, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaB", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaC", "value": 50.238, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaB", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaC", "value": 50.762, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaB", "value": 1098.265, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaP", "value": 18.006, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "abDeltaC", "value": 55.364, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Ablation d123_rounds.jsonl"}
+{"key": "tpPOne", "value": 27.827, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Table 4 throughput (warm) mpt 1m"}
+{"key": "tpPOne", "value": 30.366, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Table 4 throughput (warm) mpt 1m"}
+{"key": "tpPOne", "value": 30.376, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Table 4 throughput (warm) mpt 1m"}
+{"key": "tpPOne", "value": 30.21, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Table 4 throughput (warm) mpt 1m"}
+{"key": "tpPOne", "value": 30.146, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Table 4 throughput (warm) mpt 1m"}
+{"key": "tpPOne", "value": 30.315, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Table 4 throughput (warm) mpt 1m"}
+{"key": "tpPOne", "value": 30.863, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Table 4 throughput (warm) mpt 1m"}
+{"key": "tpPOne", "value": 30.602, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Table 4 throughput (warm) mpt 1m"}
+{"key": "tpPOne", "value": 30.224, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Table 4 throughput (warm) mpt 1m"}
+{"key": "tpPOne", "value": 29.969, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Table 4 throughput (warm) mpt 1m"}
+{"key": "tpPTen", "value": 3.112, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Table 4 throughput (warm) mpt 10m"}
+{"key": "tpPTen", "value": 5.615, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Table 4 throughput (warm) mpt 10m"}
+{"key": "tpPTen", "value": 8.348, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Table 4 throughput (warm) mpt 10m"}
+{"key": "tpPTen", "value": 10.937, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Table 4 throughput (warm) mpt 10m"}
+{"key": "tpPTen", "value": 12.709, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Table 4 throughput (warm) mpt 10m"}
+{"key": "tpPTen", "value": 13.834, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Table 4 throughput (warm) mpt 10m"}
+{"key": "tpPTen", "value": 14.866, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Table 4 throughput (warm) mpt 10m"}
+{"key": "tpPTen", "value": 15.396, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Table 4 throughput (warm) mpt 10m"}
+{"key": "tpPTen", "value": 15.306, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Table 4 throughput (warm) mpt 10m"}
+{"key": "tpPTen", "value": 15.619, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Table 4 throughput (warm) mpt 10m"}
+{"key": "tpPTrace", "value": 15.7, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Table 4 throughput (warm) mpt trace"}
+{"key": "tpPTrace", "value": 27.504, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Table 4 throughput (warm) mpt trace"}
+{"key": "tpPTrace", "value": 29.637, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Table 4 throughput (warm) mpt trace"}
+{"key": "tpPTrace", "value": 31.942, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Table 4 throughput (warm) mpt trace"}
+{"key": "tpPTrace", "value": 31.728, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Table 4 throughput (warm) mpt trace"}
+{"key": "tpPTrace", "value": 33.128, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Table 4 throughput (warm) mpt trace"}
+{"key": "tpPTrace", "value": 31.813, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Table 4 throughput (warm) mpt trace"}
+{"key": "tpPTrace", "value": 32.643, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Table 4 throughput (warm) mpt trace"}
+{"key": "tpPTrace", "value": 31.174, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Table 4 throughput (warm) mpt trace"}
+{"key": "tpPTrace", "value": 31.235, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Table 4 throughput (warm) mpt trace"}
+{"key": "tpMOne", "value": 61.604, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Table 4 throughput (warm) mhot 1m"}
+{"key": "tpMOne", "value": 73.935, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Table 4 throughput (warm) mhot 1m"}
+{"key": "tpMOne", "value": 68.031, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Table 4 throughput (warm) mhot 1m"}
+{"key": "tpMOne", "value": 72.396, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Table 4 throughput (warm) mhot 1m"}
+{"key": "tpMOne", "value": 71.102, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Table 4 throughput (warm) mhot 1m"}
+{"key": "tpMOne", "value": 73.961, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Table 4 throughput (warm) mhot 1m"}
+{"key": "tpMOne", "value": 69.963, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Table 4 throughput (warm) mhot 1m"}
+{"key": "tpMOne", "value": 72.922, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Table 4 throughput (warm) mhot 1m"}
+{"key": "tpMOne", "value": 69.203, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Table 4 throughput (warm) mhot 1m"}
+{"key": "tpMOne", "value": 72.779, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Table 4 throughput (warm) mhot 1m"}
+{"key": "tpMTen", "value": 6.75, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Table 4 throughput (warm) mhot 10m"}
+{"key": "tpMTen", "value": 18.355, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Table 4 throughput (warm) mhot 10m"}
+{"key": "tpMTen", "value": 26.453, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Table 4 throughput (warm) mhot 10m"}
+{"key": "tpMTen", "value": 30.448, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Table 4 throughput (warm) mhot 10m"}
+{"key": "tpMTen", "value": 32.67, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Table 4 throughput (warm) mhot 10m"}
+{"key": "tpMTen", "value": 36.115, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Table 4 throughput (warm) mhot 10m"}
+{"key": "tpMTen", "value": 34.432, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Table 4 throughput (warm) mhot 10m"}
+{"key": "tpMTen", "value": 36.159, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Table 4 throughput (warm) mhot 10m"}
+{"key": "tpMTen", "value": 35.25, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Table 4 throughput (warm) mhot 10m"}
+{"key": "tpMTen", "value": 36.275, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Table 4 throughput (warm) mhot 10m"}
+{"key": "tpMTrace", "value": 54.593, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Table 4 throughput (warm) mhot trace"}
+{"key": "tpMTrace", "value": 48.963, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Table 4 throughput (warm) mhot trace"}
+{"key": "tpMTrace", "value": 57.93, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Table 4 throughput (warm) mhot trace"}
+{"key": "tpMTrace", "value": 61.161, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Table 4 throughput (warm) mhot trace"}
+{"key": "tpMTrace", "value": 58.69, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Table 4 throughput (warm) mhot trace"}
+{"key": "tpMTrace", "value": 59.753, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Table 4 throughput (warm) mhot trace"}
+{"key": "tpMTrace", "value": 59.674, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Table 4 throughput (warm) mhot trace"}
+{"key": "tpMTrace", "value": 58.202, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Table 4 throughput (warm) mhot trace"}
+{"key": "tpMTrace", "value": 59.587, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Table 4 throughput (warm) mhot trace"}
+{"key": "tpMTrace", "value": 59.662, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Table 4 throughput (warm) mhot trace"}
+{"key": "tpIOne", "value": 64.539, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Table 4 throughput (warm) d1 1m"}
+{"key": "tpIOne", "value": 65.814, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Table 4 throughput (warm) d1 1m"}
+{"key": "tpIOne", "value": 75.528, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Table 4 throughput (warm) d1 1m"}
+{"key": "tpIOne", "value": 74.836, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Table 4 throughput (warm) d1 1m"}
+{"key": "tpIOne", "value": 72.222, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Table 4 throughput (warm) d1 1m"}
+{"key": "tpIOne", "value": 73.13, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Table 4 throughput (warm) d1 1m"}
+{"key": "tpIOne", "value": 73.712, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Table 4 throughput (warm) d1 1m"}
+{"key": "tpIOne", "value": 71.494, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Table 4 throughput (warm) d1 1m"}
+{"key": "tpIOne", "value": 76.34, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Table 4 throughput (warm) d1 1m"}
+{"key": "tpIOne", "value": 70.111, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Table 4 throughput (warm) d1 1m"}
+{"key": "tpITen", "value": 32.207, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Table 4 throughput (warm) d1 10m"}
+{"key": "tpITen", "value": 32.87, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Table 4 throughput (warm) d1 10m"}
+{"key": "tpITen", "value": 32.509, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Table 4 throughput (warm) d1 10m"}
+{"key": "tpITen", "value": 32.179, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Table 4 throughput (warm) d1 10m"}
+{"key": "tpITen", "value": 33.44, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Table 4 throughput (warm) d1 10m"}
+{"key": "tpITen", "value": 33.417, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Table 4 throughput (warm) d1 10m"}
+{"key": "tpITen", "value": 33.334, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Table 4 throughput (warm) d1 10m"}
+{"key": "tpITen", "value": 33.161, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Table 4 throughput (warm) d1 10m"}
+{"key": "tpITen", "value": 32.206, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Table 4 throughput (warm) d1 10m"}
+{"key": "tpITen", "value": 33.865, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Table 4 throughput (warm) d1 10m"}
+{"key": "tpITrace", "value": 52.91, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Table 4 throughput (warm) d1 trace"}
+{"key": "tpITrace", "value": 48.818, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Table 4 throughput (warm) d1 trace"}
+{"key": "tpITrace", "value": 51.225, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Table 4 throughput (warm) d1 trace"}
+{"key": "tpITrace", "value": 59.783, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Table 4 throughput (warm) d1 trace"}
+{"key": "tpITrace", "value": 56.876, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Table 4 throughput (warm) d1 trace"}
+{"key": "tpITrace", "value": 57.676, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Table 4 throughput (warm) d1 trace"}
+{"key": "tpITrace", "value": 58.064, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Table 4 throughput (warm) d1 trace"}
+{"key": "tpITrace", "value": 58.311, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Table 4 throughput (warm) d1 trace"}
+{"key": "tpITrace", "value": 57.552, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Table 4 throughput (warm) d1 trace"}
+{"key": "tpITrace", "value": 56.207, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Table 4 throughput (warm) d1 trace"}
+{"key": "tpNOne", "value": 86.919, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Table 4 throughput (warm) nhot 1m"}
+{"key": "tpNOne", "value": 92.739, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Table 4 throughput (warm) nhot 1m"}
+{"key": "tpNOne", "value": 88.895, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Table 4 throughput (warm) nhot 1m"}
+{"key": "tpNOne", "value": 92.22, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Table 4 throughput (warm) nhot 1m"}
+{"key": "tpNOne", "value": 91.987, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Table 4 throughput (warm) nhot 1m"}
+{"key": "tpNOne", "value": 92.704, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Table 4 throughput (warm) nhot 1m"}
+{"key": "tpNOne", "value": 92.069, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Table 4 throughput (warm) nhot 1m"}
+{"key": "tpNOne", "value": 94.407, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Table 4 throughput (warm) nhot 1m"}
+{"key": "tpNOne", "value": 93.483, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Table 4 throughput (warm) nhot 1m"}
+{"key": "tpNOne", "value": 93.714, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Table 4 throughput (warm) nhot 1m"}
+{"key": "tpNTen", "value": 33.547, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Table 4 throughput (warm) nhot 10m"}
+{"key": "tpNTen", "value": 35.463, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Table 4 throughput (warm) nhot 10m"}
+{"key": "tpNTen", "value": 34.939, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Table 4 throughput (warm) nhot 10m"}
+{"key": "tpNTen", "value": 35.049, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Table 4 throughput (warm) nhot 10m"}
+{"key": "tpNTen", "value": 35.753, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Table 4 throughput (warm) nhot 10m"}
+{"key": "tpNTen", "value": 35.486, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Table 4 throughput (warm) nhot 10m"}
+{"key": "tpNTen", "value": 34.987, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Table 4 throughput (warm) nhot 10m"}
+{"key": "tpNTen", "value": 35.416, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Table 4 throughput (warm) nhot 10m"}
+{"key": "tpNTen", "value": 35.738, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Table 4 throughput (warm) nhot 10m"}
+{"key": "tpNTen", "value": 35.796, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Table 4 throughput (warm) nhot 10m"}
+{"key": "tpNTrace", "value": 58.81, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Table 4 throughput (warm) nhot trace"}
+{"key": "tpNTrace", "value": 51.567, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Table 4 throughput (warm) nhot trace"}
+{"key": "tpNTrace", "value": 52.693, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Table 4 throughput (warm) nhot trace"}
+{"key": "tpNTrace", "value": 60.935, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Table 4 throughput (warm) nhot trace"}
+{"key": "tpNTrace", "value": 55.782, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Table 4 throughput (warm) nhot trace"}
+{"key": "tpNTrace", "value": 61.189, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Table 4 throughput (warm) nhot trace"}
+{"key": "tpNTrace", "value": 63.449, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Table 4 throughput (warm) nhot trace"}
+{"key": "tpNTrace", "value": 62.847, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Table 4 throughput (warm) nhot trace"}
+{"key": "tpNTrace", "value": 62.147, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Table 4 throughput (warm) nhot trace"}
+{"key": "tpNTrace", "value": 62.251, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Table 4 throughput (warm) nhot trace"}
+{"key": "rootMatchEpochs", "value": 500, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "500-epoch bit-for-bit MHOT vs N-HOT root & proof match"}
+{"key": "stormCommitN", "value": 73.2079, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormCommitN", "value": 63.8438, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormCommitN", "value": 56.3113, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormCommitN", "value": 76.8254, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormCommitN", "value": 59.6206, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormCommitN", "value": 74.4549, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormCommitN", "value": 64.1131, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormCommitN", "value": 71.9147, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormCommitN", "value": 67.3017, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormCommitN", "value": 56.9845, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormInline", "value": 140.2907, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormInline", "value": 177.9683, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormInline", "value": 117.1824, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormInline", "value": 150.0263, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormInline", "value": 150.5785, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormInline", "value": 118.209, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormInline", "value": 158.9742, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormInline", "value": 116.7599, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormInline", "value": 134.4957, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormInline", "value": 151.2405, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormChainMax", "value": 8, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormChainMax", "value": 8, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormChainMax", "value": 8, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormChainMax", "value": 8, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormChainMax", "value": 8, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormChainMax", "value": 8, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormChainMax", "value": 8, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormChainMax", "value": 8, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormChainMax", "value": 8, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormChainMax", "value": 8, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormReadP99", "value": 597.681, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormReadP99", "value": 405.104, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormReadP99", "value": 357.115, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormReadP99", "value": 349.581, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormReadP99", "value": 363.947, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormReadP99", "value": 378.804, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormReadP99", "value": 298.916, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormReadP99", "value": 343.729, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormReadP99", "value": 304.736, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "stormReadP99", "value": 293.306, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "consRate", "value": 1877022.8876, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "consRate", "value": 2671212.8912, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "consRate", "value": 2498149.1995, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "consRate", "value": 2388266.6593, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "consRate", "value": 2720829.1655, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "consRate", "value": 1895326.4582, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "consRate", "value": 2542098.1229, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "consRate", "value": 2241746.8707, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "consRate", "value": 2403808.6851, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "consRate", "value": 2720345.8915, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "bgShare", "value": 0.8031, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "bgShare", "value": 0.8031, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "bgShare", "value": 0.8031, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "bgShare", "value": 0.8031, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "bgShare", "value": 0.8031, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "bgShare", "value": 0.8031, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "bgShare", "value": 0.8031, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "bgShare", "value": 0.8031, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "bgShare", "value": 0.8031, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "bgShare", "value": 0.8031, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "D6 consolidation storm"}
+{"key": "hitBenignN", "value": 0.991125, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitBenignN", "value": 0.990433, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitBenignN", "value": 0.991421, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitBenignN", "value": 0.991416, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitBenignN", "value": 0.991886, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitBenignN", "value": 0.99144, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitBenignN", "value": 0.990927, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitBenignN", "value": 0.990975, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitBenignN", "value": 0.991386, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitBenignN", "value": 0.991333, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitAttackN", "value": 0.720322, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitAttackN", "value": 0.720678, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitAttackN", "value": 0.720192, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitAttackN", "value": 0.719303, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitAttackN", "value": 0.72002, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitAttackN", "value": 0.720807, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitAttackN", "value": 0.719666, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitAttackN", "value": 0.720161, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitAttackN", "value": 0.71997, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitAttackN", "value": 0.719838, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineBenignN", "value": 40.345, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineBenignN", "value": 40.225, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineBenignN", "value": 39.233, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineBenignN", "value": 38.4765, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineBenignN", "value": 38.912, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineBenignN", "value": 38.096, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineBenignN", "value": 40.881, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineBenignN", "value": 40.1045, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineBenignN", "value": 35.897, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineBenignN", "value": 39.133, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineAttackN", "value": 129.666, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineAttackN", "value": 122.052, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineAttackN", "value": 120.7495, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineAttackN", "value": 126.881, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineAttackN", "value": 122.3375, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineAttackN", "value": 123.9, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineAttackN", "value": 131.63, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineAttackN", "value": 131.6495, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineAttackN", "value": 129.871, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "pNineNineAttackN", "value": 122.9185, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Fig 5 N-HOT S3-FIFO (cap=6369)"}
+{"key": "hitAttackMS", "value": 0.71641, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E5", "note": "Fig 5 MHOT + S3-FIFO only (cap=9900)"}
+{"key": "hitAttackMS", "value": 0.716608, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E5", "note": "Fig 5 MHOT + S3-FIFO only (cap=9900)"}
+{"key": "hitAttackMS", "value": 0.716373, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E5", "note": "Fig 5 MHOT + S3-FIFO only (cap=9900)"}
+{"key": "hitAttackMS", "value": 0.715766, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E5", "note": "Fig 5 MHOT + S3-FIFO only (cap=9900)"}
+{"key": "hitAttackMS", "value": 0.716084, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E5", "note": "Fig 5 MHOT + S3-FIFO only (cap=9900)"}
+{"key": "hitAttackMS", "value": 0.716895, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E5", "note": "Fig 5 MHOT + S3-FIFO only (cap=9900)"}
+{"key": "hitAttackMS", "value": 0.715652, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E5", "note": "Fig 5 MHOT + S3-FIFO only (cap=9900)"}
+{"key": "hitAttackMS", "value": 0.715875, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E5", "note": "Fig 5 MHOT + S3-FIFO only (cap=9900)"}
+{"key": "hitAttackMS", "value": 0.716713, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E5", "note": "Fig 5 MHOT + S3-FIFO only (cap=9900)"}
+{"key": "hitAttackMS", "value": 0.716233, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E5", "note": "Fig 5 MHOT + S3-FIFO only (cap=9900)"}
