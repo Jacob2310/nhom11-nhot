@@ -19,6 +19,8 @@ WITH_ZENODO=0
 ZENODO_TARBALL="${ZENODO_TARBALL:-$HOME/vendor_zenodo/authenticated-storage-benchmarks-paper-artifact-v1.0.0.tar.gz}"
 FORK_URL="${FORK_URL:-https://eth.drpc.org}"
 ANVIL_PORT="${ANVIL_PORT:-18545}"
+EXPORT_ROOTS=""
+VERIFY_ROOTS=""
 
 usage() {
   cat <<'EOF'
@@ -37,7 +39,9 @@ Options:
   --from-stage <stage>        Resume from: preflight | build | a | b1 | b2 | c | d | e (default: preflight)
   --preflight-only            Check environment prerequisites cleanly and exit 0
   --skip-tests                Skip the 6 persistent-hot Cargo test suites during build stage
-  --rebuild-ckpts             Force rebuilding all base 1M/10M/30M checkpoints even if present
+  --rebuild-ckpts             Force rebuilding all base 1M/10M/30M/trace/atk checkpoints & E6 bins
+  --export-roots <path>       Export 16 checkpoint root hashes + artifact SHA256s JSON after Stage A
+  --verify-roots <path>       Verify 16 checkpoint root hashes + artifact SHA256s match JSON (auto if scripts/expected_checkpoint_roots.json exists and not rebuilding)
   --strict-native-jitter      Fail emit if wall-clock commit_ms IQR/med > 5% on native Ubuntu
   --with-zenodo               Also run Zenodo original asb-main baseline comparison
   --zenodo-tarball <path>     Path to Zenodo artifact tarball
@@ -62,6 +66,8 @@ while [[ $# -gt 0 ]]; do
     --zenodo-tarball) ZENODO_TARBALL="$2"; shift 2 ;;
     --fork-url) FORK_URL="$2"; shift 2 ;;
     --anvil-port) ANVIL_PORT="$2"; shift 2 ;;
+    --export-roots) EXPORT_ROOTS="$2"; shift 2 ;;
+    --verify-roots) VERIFY_ROOTS="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "ERROR: Unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -226,8 +232,8 @@ else
 fi
 echo "Frozen commit hash: $COMMIT_FREEZE"
 
-# Snapshot WSL2 baseline BEFORE Stage A wipes results/
-if [[ -f "$REPO_DIR/results/E4/E4.jsonl" ]] && grep -q '"ryzen7-h260-wsl2"' "$REPO_DIR/results/E4/E4.jsonl"; then
+# Snapshot WSL2 baseline BEFORE Stage A wipes results/ (only when measuring non-WSL2 target such as Ubuntu native)
+if [[ "$MACHINE" != "ryzen7-h260-wsl2" && -f "$REPO_DIR/results/E4/E4.jsonl" ]] && grep -q '"ryzen7-h260-wsl2"' "$REPO_DIR/results/E4/E4.jsonl"; then
   if [[ ! -f "$WSL2_REF_DIR/E4.jsonl" ]]; then
     echo "=== Snapshotting existing WSL2 baseline -> $WSL2_REF_DIR ==="
     mkdir -p "$WSL2_REF_DIR"
@@ -396,21 +402,139 @@ if [[ "$STAGE_RANK" -le 2 ]]; then
   ensure_ckpt "nhot-eval-mhot-k64" "hot" 10000000 "$C/hot_k64_10m"
   ensure_ckpt "nhot-eval-mhot-k64" "hot" 30000000 "$C/hot_k64_30m" "--chunk-size 5000000"
 
-  rm -rf "$C/mpt_trace" "$C/hot_k32_trace" "$C/mpt_10m_atk" "$C/hot_k32_10m_atk" \
-         "$C/hot_k16_10m_atk" "$C/hot_k64_10m_atk" "$C/hot_k64_30m_atk" "$T"
   mkdir -p "$T"
-  "$B/nhot-eval-mhot" build-trace-ckpts --trace-bin "${WORK_DIR}/trace_e6/units_60m.bin" --ckpt-root "$C" --cache-mb 2048
+  if [[ "$REBUILD_CKPTS" -eq 1 || ! -f "$C/hot_k32_trace/checkpoint_meta.json" || ! -f "$C/mpt_trace/checkpoint_meta.json" ]]; then
+    rm -rf "$C/mpt_trace" "$C/hot_k32_trace"
+    "$B/nhot-eval-mhot" build-trace-ckpts --trace-bin "${WORK_DIR}/trace_e6/units_60m.bin" --ckpt-root "$C" --cache-mb 2048
+  else
+    echo "--- Reusing existing trace checkpoints ($C/hot_k32_trace, $C/mpt_trace) ---"
+  fi
   du -sh "$C"/* | tee "$REPO_DIR/results/raw/E1/checkpoint_sizes.txt"
 
-  "$B/nhot-eval-mhot"     e1-walk --db-dir "$C/hot_k32_10m" --out-json "$REPO_DIR/results/raw/E1/e1_hot_k32_10m.json" --out-csv "$REPO_DIR/results/raw/E1/e1_level_comparison.csv" --mine-attack-slots 7741 --attack-out "$C/attack_7741_k32_10m.bin" --cache-mb 2048
-  "$B/nhot-eval-mhot-k16" e1-walk --db-dir "$C/hot_k16_10m" --out-json "$E7RAW/e1_hot_k16_10m.json" --out-csv "$E7RAW/e1_levels_k16.csv" --mine-attack-slots 7741 --attack-out "$C/attack_7741_k16_10m.bin" --cache-mb 2048
-  "$B/nhot-eval-mhot-k64" e1-walk --db-dir "$C/hot_k64_10m" --out-json "$E7RAW/e1_hot_k64_10m.json" --out-csv "$E7RAW/e1_levels_k64_10m.csv" --mine-attack-slots 7741 --attack-out "$C/attack_7741_k64_10m.bin" --cache-mb 2048
-  "$B/nhot-eval-mhot-k64" e1-walk --db-dir "$C/hot_k64_30m" --out-json "$E7RAW/e1_hot_k64_30m.json" --out-csv "$E7RAW/e1_levels_k64_30m.csv" --mine-attack-slots 7741 --attack-out "$C/attack_7741_k64_30m.bin" --cache-mb 2048
+  run_e1_case() {
+    local bin="$1"
+    local db_dir="$2"
+    local out_json="$3"
+    local out_csv="$4"
+    local atk_out="$5"
+    if [[ "$REBUILD_CKPTS" -eq 0 && -f "$atk_out" ]]; then
+      echo "--- e1-walk (reuse existing $atk_out) ---"
+      "$B/$bin" e1-walk --db-dir "$db_dir" --out-json "$out_json" --out-csv "$out_csv" --mine-attack-slots 0 --cache-mb 2048
+    else
+      "$B/$bin" e1-walk --db-dir "$db_dir" --out-json "$out_json" --out-csv "$out_csv" --mine-attack-slots 7741 --attack-out "$atk_out" --cache-mb 2048
+    fi
+  }
 
-  "$B/nhot-eval-mhot"     prepare-attack --ckpt-root "$C" --attack-bin "$C/attack_7741_k32_10m.bin" --out-json "$E4RAW/setup_and_dirty.json" --cache-mb 2048
-  "$B/nhot-eval-mhot-k16" prepare-attack --ckpt-root "$C" --hot-only --hot-dir "$C/hot_k16_10m" --hot-atk-dir "$C/hot_k16_10m_atk" --attack-bin "$C/attack_7741_k16_10m.bin" --out-json "$E7RAW/setup_k16_10m.json" --cache-mb 2048
-  "$B/nhot-eval-mhot-k64" prepare-attack --ckpt-root "$C" --hot-only --hot-dir "$C/hot_k64_10m" --hot-atk-dir "$C/hot_k64_10m_atk" --attack-bin "$C/attack_7741_k64_10m.bin" --out-json "$E7RAW/setup_k64_10m.json" --cache-mb 2048
-  "$B/nhot-eval-mhot-k64" prepare-attack --ckpt-root "$C" --hot-only --hot-dir "$C/hot_k64_30m" --hot-atk-dir "$C/hot_k64_30m_atk" --attack-bin "$C/attack_7741_k64_30m.bin" --out-json "$E7RAW/setup_k64_30m.json" --cache-mb 2048
+  run_e1_case "nhot-eval-mhot"     "$C/hot_k32_10m" "$REPO_DIR/results/raw/E1/e1_hot_k32_10m.json" "$REPO_DIR/results/raw/E1/e1_level_comparison.csv" "$C/attack_7741_k32_10m.bin"
+  run_e1_case "nhot-eval-mhot-k16" "$C/hot_k16_10m" "$E7RAW/e1_hot_k16_10m.json" "$E7RAW/e1_levels_k16.csv" "$C/attack_7741_k16_10m.bin"
+  run_e1_case "nhot-eval-mhot-k64" "$C/hot_k64_10m" "$E7RAW/e1_hot_k64_10m.json" "$E7RAW/e1_levels_k64_10m.csv" "$C/attack_7741_k64_10m.bin"
+  run_e1_case "nhot-eval-mhot-k64" "$C/hot_k64_30m" "$E7RAW/e1_hot_k64_30m.json" "$E7RAW/e1_levels_k64_30m.csv" "$C/attack_7741_k64_30m.bin"
+
+  if [[ "$REBUILD_CKPTS" -eq 0 && -f "$C/hot_k32_10m_atk/checkpoint_meta.json" && -f "$C/mpt_10m_atk/checkpoint_meta.json" ]]; then
+    echo "--- prepare-attack k=32 (--probe-only, preserving $C/hot_k32_10m_atk & mpt_10m_atk) ---"
+    "$B/nhot-eval-mhot" prepare-attack --probe-only --ckpt-root "$C" --attack-bin "$C/attack_7741_k32_10m.bin" --out-json "$E4RAW/setup_and_dirty.json" --cache-mb 2048
+  else
+    rm -rf "$C/hot_k32_10m_atk" "$C/mpt_10m_atk"
+    "$B/nhot-eval-mhot" prepare-attack --ckpt-root "$C" --attack-bin "$C/attack_7741_k32_10m.bin" --out-json "$E4RAW/setup_and_dirty.json" --cache-mb 2048
+  fi
+
+  run_prepare_hot_case() {
+    local bin="$1"
+    local hot_dir="$2"
+    local atk_dir="$3"
+    local atk_bin="$4"
+    local out_json="$5"
+    if [[ "$REBUILD_CKPTS" -eq 0 && -f "$atk_dir/checkpoint_meta.json" ]]; then
+      echo "--- prepare-attack (--probe-only, preserving $atk_dir) ---"
+      "$B/$bin" prepare-attack --probe-only --hot-only --ckpt-root "$C" --hot-dir "$hot_dir" --hot-atk-dir "$atk_dir" --attack-bin "$atk_bin" --out-json "$out_json" --cache-mb 2048
+    else
+      rm -rf "$atk_dir"
+      "$B/$bin" prepare-attack --hot-only --ckpt-root "$C" --hot-dir "$hot_dir" --hot-atk-dir "$atk_dir" --attack-bin "$atk_bin" --out-json "$out_json" --cache-mb 2048
+    fi
+  }
+
+  run_prepare_hot_case "nhot-eval-mhot-k16" "$C/hot_k16_10m" "$C/hot_k16_10m_atk" "$C/attack_7741_k16_10m.bin" "$E7RAW/setup_k16_10m.json"
+  run_prepare_hot_case "nhot-eval-mhot-k64" "$C/hot_k64_10m" "$C/hot_k64_10m_atk" "$C/attack_7741_k64_10m.bin" "$E7RAW/setup_k64_10m.json"
+  run_prepare_hot_case "nhot-eval-mhot-k64" "$C/hot_k64_30m" "$C/hot_k64_30m_atk" "$C/attack_7741_k64_30m.bin" "$E7RAW/setup_k64_30m.json"
+
+  if [[ -n "$EXPORT_ROOTS" ]]; then
+    "$PYTHON_BIN" - <<'PY' "$C" "${WORK_DIR}/trace_e6" "$EXPORT_ROOTS" "$COMMIT_FREEZE"
+import hashlib, json, sys
+from pathlib import Path
+
+ckpt_root = Path(sys.argv[1])
+trace_dir = Path(sys.argv[2])
+out_path = Path(sys.argv[3])
+commit = sys.argv[4]
+
+def sha256_file(p: Path) -> str:
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        while chunk := f.read(1 << 20):
+            h.update(chunk)
+    return h.hexdigest()
+
+ckpts = {}
+for meta in sorted(ckpt_root.glob("*/checkpoint_meta.json")):
+    name = meta.parent.name
+    d = json.loads(meta.read_text(encoding="utf-8"))
+    root = d.get("root_id_hex") or d.get("root_hex")
+    ckpts[name] = {
+        "scheme": d["scheme"],
+        "hash_algo": d.get("hash_algo", "keccak"),
+        "num_keys": int(d["num_keys"]),
+        "version": int(d["version"]),
+        "root": root,
+    }
+
+bins = {}
+for p in sorted(list(ckpt_root.glob("attack_7741_*.bin")) + [trace_dir / "units_60m.bin", trace_dir / "blocks_300.bin"]):
+    bins[p.name] = {"size": p.stat().st_size, "sha256": sha256_file(p)}
+
+out_path.parent.mkdir(parents=True, exist_ok=True)
+out_path.write_text(json.dumps({"commit": commit, "checkpoints": ckpts, "binaries": bins}, indent=2) + "\n", encoding="utf-8")
+print(f"Exported {len(ckpts)} checkpoint roots + {len(bins)} artifact hashes -> {out_path}")
+PY
+  fi
+
+  ROOT_LOCK_FILE="$VERIFY_ROOTS"
+  if [[ -z "$ROOT_LOCK_FILE" && "$REBUILD_CKPTS" -eq 0 && -f "$REPO_DIR/scripts/expected_checkpoint_roots.json" ]]; then
+    ROOT_LOCK_FILE="$REPO_DIR/scripts/expected_checkpoint_roots.json"
+  fi
+  if [[ -n "$ROOT_LOCK_FILE" ]]; then
+    echo "=== Verifying 16 checkpoint root hashes & trace/attack SHA256 against $ROOT_LOCK_FILE ==="
+    "$PYTHON_BIN" - <<'PY' "$C" "${WORK_DIR}/trace_e6" "$ROOT_LOCK_FILE"
+import hashlib, json, sys
+from pathlib import Path
+
+ckpt_root = Path(sys.argv[1])
+trace_dir = Path(sys.argv[2])
+lock = json.loads(Path(sys.argv[3]).read_text(encoding="utf-8"))
+
+def sha256_file(p: Path) -> str:
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        while chunk := f.read(1 << 20):
+            h.update(chunk)
+    return h.hexdigest()
+
+for name, exp in sorted(lock["checkpoints"].items()):
+    meta = ckpt_root / name / "checkpoint_meta.json"
+    assert meta.exists(), f"Missing checkpoint {meta}"
+    d = json.loads(meta.read_text(encoding="utf-8"))
+    got_root = d.get("root_id_hex") or d.get("root_hex")
+    assert got_root == exp["root"], f"ROOT MISMATCH for {name}: got {got_root} != expected {exp['root']}"
+    assert int(d["num_keys"]) == int(exp["num_keys"]), f"KEY COUNT MISMATCH for {name}: {d['num_keys']} != {exp['num_keys']}"
+
+for bname, exp in sorted(lock["binaries"].items()):
+    p = (trace_dir / bname) if bname in ("units_60m.bin", "blocks_300.bin") else (ckpt_root / bname)
+    assert p.exists(), f"Missing binary {p}"
+    got_sha = sha256_file(p)
+    assert got_sha == exp["sha256"], f"SHA256 MISMATCH for {bname}: got {got_sha} != {exp['sha256']}"
+
+print(f"ROOT_LOCK_VERIFIED: {len(lock['checkpoints'])}/16 tree roots + {len(lock['binaries'])}/6 bin SHA256 exact match!")
+PY
+  fi
 
   "$B/nhot-eval-mhot" audit-single-write --ckpt-root "$C" --work-dir "$T/audit_sw" --out-json "$E4RAW/audit_single_write.json" --cache-mb 512
 
@@ -657,7 +781,7 @@ emit_rest_with_flags() {
     $extra_flag
 
   local native_args=()
-  if [[ -f "$WSL2_REF_DIR/E4.jsonl" ]]; then
+  if [[ "$MACHINE" != "ryzen7-h260-wsl2" && -f "$WSL2_REF_DIR/E4.jsonl" ]]; then
     native_args+=(--native-compare-e4 "$WSL2_REF_DIR/E4.jsonl" --native-report-json results/raw/E4/native_vs_wsl2.json)
     if [[ -f "$WSL2_REF_DIR/E5.jsonl" && -f results/E5/E5.jsonl ]]; then
       native_args+=(--native-compare-e5 "$WSL2_REF_DIR/E5.jsonl" --native-e5 results/E5/E5.jsonl)

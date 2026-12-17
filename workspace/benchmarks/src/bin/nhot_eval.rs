@@ -1076,6 +1076,7 @@ fn run_prepare_attack(args: &[String]) {
     let mut hot_dir_override: Option<PathBuf> = None;
     let mut hot_atk_override: Option<PathBuf> = None;
     let mut hot_only: bool = false;
+    let mut probe_only: bool = false;
     let mut attack_bin = PathBuf::from("/home/unean/kiet_nhot_work/checkpoints/attack_7741_k32_10m.bin");
     let mut out_json = PathBuf::from("../results/raw/E4/setup_and_dirty.json");
     let mut cache_mb: usize = 2048;
@@ -1099,6 +1100,10 @@ fn run_prepare_attack(args: &[String]) {
                 hot_only = true;
                 i += 1;
             }
+            "--probe-only" => {
+                probe_only = true;
+                i += 1;
+            }
             "--attack-bin" => {
                 attack_bin = PathBuf::from(&args[i + 1]);
                 i += 2;
@@ -1120,12 +1125,46 @@ fn run_prepare_attack(args: &[String]) {
     }
     let atk_keys = load_attack_slots(&attack_bin);
 
-    // 1) HOT setup checkpoint
+    // 1) HOT setup checkpoint (or read-only setup_full probe if --probe-only)
     let hot_10m_dir = hot_dir_override.unwrap_or_else(|| ckpt_root.join("hot_k32_10m"));
     let hot_10m_atk_dir = hot_atk_override.unwrap_or_else(|| ckpt_root.join("hot_k32_10m_atk"));
-    clone_rocksdb_checkpoint(&hot_10m_dir, &hot_10m_atk_dir);
-    let (n10, v10, rid10) = load_hot_checkpoint_meta(&hot_10m_dir);
-    let (setup_full, new_ver, new_rid) = {
+    let (setup_full, new_ver, new_rid) = if probe_only {
+        assert!(
+            hot_10m_atk_dir.exists(),
+            "--probe-only requires existing checkpoint {:?}",
+            hot_10m_atk_dir
+        );
+        let (_n_atk, ver_atk, rid_atk) = load_hot_checkpoint_meta(&hot_10m_atk_dir);
+        let tmp_setup = ckpt_root
+            .parent()
+            .unwrap_or(&ckpt_root)
+            .join("tmp")
+            .join("setup_probe");
+        if let Some(p) = tmp_setup.parent() {
+            fs::create_dir_all(p).unwrap();
+        }
+        clone_rocksdb_checkpoint(&hot_10m_atk_dir, &tmp_setup);
+        let sf = {
+            let db = open_rocksdb(&tmp_setup, cache_mb);
+            let kv: Arc<dyn KeyValueDB> = Arc::clone(&db) as Arc<dyn KeyValueDB>;
+            let mut tree = HOTTree::<Keccak256Hasher>::with_mode(kv, 0, HashingMode::Deferred)
+                .with_commit_cache_policy(CommitCachePolicy::All);
+            tree.root_id = Some(rid_atk);
+            tree.version = ver_atk;
+            tree.cost_metrics.enabled.store(false, Ordering::Relaxed);
+            let mut full = 0usize;
+            for k in &atk_keys {
+                if leaf_parent_len(&tree, k) == Some(MAX_FANOUT) {
+                    full += 1;
+                }
+            }
+            full as f64 / atk_keys.len().max(1) as f64
+        };
+        let _ = fs::remove_dir_all(&tmp_setup);
+        (sf, ver_atk, rid_atk)
+    } else {
+        clone_rocksdb_checkpoint(&hot_10m_dir, &hot_10m_atk_dir);
+        let (n10, v10, rid10) = load_hot_checkpoint_meta(&hot_10m_dir);
         let db = open_rocksdb(&hot_10m_atk_dir, cache_mb);
         let kv: Arc<dyn KeyValueDB> = Arc::clone(&db) as Arc<dyn KeyValueDB>;
         let mut tree = HOTTree::<Keccak256Hasher>::with_mode(kv, 0, HashingMode::Deferred)
@@ -1186,8 +1225,8 @@ fn run_prepare_attack(args: &[String]) {
     };
     let _ = fs::remove_dir_all(&tmp_dirty);
 
-    // 3) MPT setup checkpoint (skip when --hot-only is set, e.g. k=16 / k=64 E7)
-    if !hot_only {
+    // 3) MPT setup checkpoint (skip when --hot-only or --probe-only is set)
+    if !hot_only && !probe_only {
         let mpt_10m_dir = ckpt_root.join("mpt_10m");
         let mpt_10m_atk_dir = ckpt_root.join("mpt_10m_atk");
         clone_rocksdb_checkpoint(&mpt_10m_dir, &mpt_10m_atk_dir);
