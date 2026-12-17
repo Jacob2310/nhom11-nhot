@@ -118,6 +118,7 @@ B="${WORK_DIR}/bins"
 C="${WORK_DIR}/checkpoints"
 T="${WORK_DIR}/tmp"
 CHUNKS_DIR="${WORK_DIR}/trace_e6/chunks"
+E1RAW="${REPO_DIR}/results/raw/E1"
 E2RAW="${REPO_DIR}/results/raw/E2"
 E3RAW="${REPO_DIR}/results/raw/E3"
 E4RAW="${REPO_DIR}/results/raw/E4"
@@ -353,7 +354,7 @@ if [[ "$STAGE_RANK" -le 2 ]]; then
       find "$d" -mindepth 1 ! -name '.gitkeep' -delete
     fi
   done
-  mkdir -p "$E2RAW" "$E3RAW" "$E4RAW" "$E5RAW" "$E6RAW" "$E7RAW" "$E8RAW"
+  mkdir -p "$E1RAW" "$E2RAW" "$E3RAW" "$E4RAW" "$E5RAW" "$E6RAW" "$E7RAW" "$E8RAW"
   rm -f "$REPO_DIR/figures/data/cache.csv"
 
   CHUNK_COUNT=$(find "$CHUNKS_DIR" -maxdepth 1 -name 'chunk_*.jsonl.gz' | wc -l)
