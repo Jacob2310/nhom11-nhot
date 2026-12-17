@@ -51,6 +51,9 @@ def main() -> None:
     parser.add_argument("--allow-wsl2-jitter", action="store_true")
     parser.add_argument("--wa-override-jsonl", default=None, help="Optional long-window WA JSONL to populate wa* keys")
     parser.add_argument("--native-compare-e4", default=None, help="Optional WSL2 E4.jsonl path to compute nativeDev against")
+    parser.add_argument("--native-compare-e5", default=None, help="Optional WSL2 E5.jsonl path to include N-HOT in nativeDev")
+    parser.add_argument("--native-e5", default=None, help="Optional freshly emitted native E5.jsonl path for nativeDev")
+    parser.add_argument("--native-report-json", default=None, help="Optional output path for structured native vs WSL2 report")
     parser.add_argument("--output", default="results/E4/E4.jsonl")
     parser.add_argument("--machine", default="ryzen7-h260-wsl2")
     parser.add_argument("--commit", default=None)
@@ -282,35 +285,121 @@ def main() -> None:
                 )
 
     if args.native_compare_e4 and Path(args.native_compare_e4).exists():
-        w_by_k: Dict[str, List[float]] = {}
-        for l in Path(args.native_compare_e4).read_text(encoding="utf-8").splitlines():
-            if not l.strip():
-                continue
-            r = json.loads(l)
-            if r["key"].startswith(("b", "h", "c")):
-                w_by_k.setdefault(r["key"], []).append(float(r["value"]))
+        def load_medians_map(path: Path) -> Dict[str, float]:
+            by_k: Dict[str, List[float]] = {}
+            for l in path.read_text(encoding="utf-8").splitlines():
+                if not l.strip():
+                    continue
+                r = json.loads(l)
+                val = r.get("value")
+                if isinstance(val, (int, float)):
+                    by_k.setdefault(r["key"], []).append(float(val))
+            return {k: statistics.median(v) for k, v in by_k.items() if v}
+
+        w_meds = load_medians_map(Path(args.native_compare_e4))
         n_by_k: Dict[str, List[float]] = {}
         for r in records:
-            if r["key"].startswith(("b", "h", "c")):
+            if isinstance(r.get("value"), (int, float)):
                 n_by_k.setdefault(r["key"], []).append(float(r["value"]))
-        devs = []
-        for k in sorted(set(w_by_k) & set(n_by_k)):
-            wm = statistics.median(w_by_k[k])
-            nm = statistics.median(n_by_k[k])
-            if wm > 0:
-                devs.append(abs(nm - wm) / wm)
-        if devs:
+        n_meds = {k: statistics.median(v) for k, v in n_by_k.items() if v}
+
+        e4_table2_keys = [
+            "bPTrace", "bPUni", "bPAdv", "hPTrace", "hPUni", "hPAdv", "cPTrace", "cPUni", "cPAdv",
+            "bMTrace", "bMUni", "bMAdv", "hMTrace", "hMUni", "hMAdv", "cMTrace", "cMUni", "cMAdv",
+        ]
+        e5_table2_keys = [
+            "bNTrace", "bNUni", "bNAdv", "hNTrace", "hNUni", "hNAdv", "cNTrace", "cNUni", "cNAdv",
+        ]
+        allowed_keys = list(e4_table2_keys)
+        has_e5 = bool(
+            args.native_compare_e5
+            and args.native_e5
+            and Path(args.native_compare_e5).exists()
+            and Path(args.native_e5).exists()
+        )
+        if has_e5:
+            w_meds.update(load_medians_map(Path(args.native_compare_e5)))
+            n_meds.update(load_medians_map(Path(args.native_e5)))
+            allowed_keys.extend(e5_table2_keys)
+
+        metric_devs = []
+        for k in allowed_keys:
+            wm = w_meds.get(k)
+            nm = n_meds.get(k)
+            if wm is not None and nm is not None and wm > 0:
+                metric_devs.append({
+                    "key": k,
+                    "wsl2": round(wm, 6),
+                    "native": round(nm, 6),
+                    "rel_dev": round(abs(nm - wm) / wm, 6),
+                })
+
+        ratio_specs = [
+            ("bPAdv/bPTrace", "bPAdv", "bPTrace"),
+            ("hPAdv/hPTrace", "hPAdv", "hPTrace"),
+            ("cPAdv/cPTrace", "cPAdv", "cPTrace"),
+            ("bMAdv/bMTrace", "bMAdv", "bMTrace"),
+            ("hMAdv/hMTrace", "hMAdv", "hMTrace"),
+            ("cMAdv/cMTrace", "cMAdv", "cMTrace"),
+        ]
+        if has_e5:
+            ratio_specs.extend([
+                ("bNAdv/bNTrace", "bNAdv", "bNTrace"),
+                ("hNAdv/hNTrace", "hNAdv", "hNTrace"),
+                ("cNAdv/cNTrace", "cNAdv", "cNTrace"),
+                ("bMAdv/bNAdv", "bMAdv", "bNAdv"),
+                ("hMAdv/hNAdv", "hMAdv", "hNAdv"),
+                ("cMAdv/cNAdv", "cMAdv", "cNAdv"),
+                ("cPAdv/cNAdv", "cPAdv", "cNAdv"),
+            ])
+
+        ratio_devs = []
+        for rname, num_k, den_k in ratio_specs:
+            wn, wd = w_meds.get(num_k), w_meds.get(den_k)
+            nn, nd = n_meds.get(num_k), n_meds.get(den_k)
+            if wn and wd and nn and nd and wd > 0 and nd > 0:
+                wr = wn / wd
+                nr = nn / nd
+                if wr > 0:
+                    ratio_devs.append({
+                        "ratio": rname,
+                        "wsl2": round(wr, 6),
+                        "native": round(nr, 6),
+                        "rel_dev": round(abs(nr - wr) / wr, 6),
+                    })
+
+        if ratio_devs or metric_devs:
+            native_dev = max([d["rel_dev"] for d in ratio_devs]) if ratio_devs else max([d["rel_dev"] for d in metric_devs])
             records.append(
                 {
                     "key": "nativeDev",
-                    "value": round(max(devs), 6),
+                    "value": round(native_dev, 6),
                     "commit": commit,
                     "machine": args.machine,
                     "run": 1,
                     "exp": "E4",
-                    "note": "Max relative deviation across headline E4 metrics vs WSL2",
+                    "note": "Max relative deviation across Table 2 headline ratios, native Ubuntu vs WSL2",
                 }
             )
+            if args.native_report_json:
+                rep_p = Path(args.native_report_json)
+                rep_p.parent.mkdir(parents=True, exist_ok=True)
+                rep_p.write_text(
+                    json.dumps(
+                        {
+                            "commit": commit,
+                            "machine": args.machine,
+                            "includes_e5_nhot": has_e5,
+                            "nativeDev": round(native_dev, 6),
+                            "max_metric_dev": round(max((d["rel_dev"] for d in metric_devs), default=0.0), 6),
+                            "ratio_devs": sorted(ratio_devs, key=lambda x: -x["rel_dev"]),
+                            "metric_devs": sorted(metric_devs, key=lambda x: -x["rel_dev"]),
+                        },
+                        indent=2,
+                    )
+                    + "\n",
+                    encoding="utf-8",
+                )
 
     if errors:
         for e in errors:

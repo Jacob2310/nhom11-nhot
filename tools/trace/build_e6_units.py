@@ -46,12 +46,14 @@ def git_short_commit(repo_dir: Path) -> str:
 
 def main():
     verify_keccak_empty()
+    repo_dir = Path(__file__).resolve().parents[2]
+    exp_dir = Path.home() / "exp"
     ap = argparse.ArgumentParser()
-    ap.add_argument("--chunks-dir", default="/home/unean/kiet_nhot_work/trace_e6/chunks")
-    ap.add_argument("--out-units", default="/home/unean/kiet_nhot_work/trace_e6/units_60m.bin")
-    ap.add_argument("--out-blocks", default="/home/unean/kiet_nhot_work/trace_e6/blocks_300.bin")
-    ap.add_argument("--summary-json", default="/mnt/d/UIT/BlockChain/Doan/nhom11-nhot/results/raw/E6/e6_summary.json")
-    ap.add_argument("--output", default="/mnt/d/UIT/BlockChain/Doan/nhom11-nhot/results/E6/E6.jsonl")
+    ap.add_argument("--chunks-dir", default=str(exp_dir / "trace_e6" / "chunks"))
+    ap.add_argument("--out-units", default=str(exp_dir / "trace_e6" / "units_60m.bin"))
+    ap.add_argument("--out-blocks", default=str(exp_dir / "trace_e6" / "blocks_300.bin"))
+    ap.add_argument("--summary-json", default=str(repo_dir / "results" / "raw" / "E6" / "e6_summary.json"))
+    ap.add_argument("--output", default=str(repo_dir / "results" / "E6" / "E6.jsonl"))
     ap.add_argument("--unit-gas", type=int, default=60_000_000)
     ap.add_argument("--start", type=int, default=13_500_000)
     ap.add_argument("--end", type=int, default=13_509_999)
@@ -59,8 +61,6 @@ def main():
     ap.add_argument("--commit", default=None)
     ap.add_argument("--allow-measured-trace-writes", action="store_true")
     args = ap.parse_args()
-
-    repo_dir = Path(__file__).resolve().parents[2]
     commit = args.commit or git_short_commit(repo_dir)
 
     chunks_dir = Path(args.chunks_dir)

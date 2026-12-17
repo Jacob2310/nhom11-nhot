@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Measure E3 gAtkMeas locally on an Anvil Ethereum mainnet fork (block 19000000)."""
 
+import argparse
 import json
 import os
+import shutil
 import statistics
 import subprocess
 import sys
@@ -11,8 +13,8 @@ import urllib.request
 from collections import defaultdict
 from pathlib import Path
 
-FOUNDRY_BIN = "/home/unean/.foundry/bin"
-ENV = {**os.environ, "PATH": f"{FOUNDRY_BIN}:{os.environ.get('PATH', '')}"}
+ENV = {**os.environ, "PATH": f"{Path.home() / '.foundry' / 'bin'}:{os.environ.get('PATH', '')}"}
+ANVIL_BIN = shutil.which("anvil", path=ENV["PATH"])
 RPC_URL = "http://127.0.0.1:18545"
 FORK_URL = "https://eth.drpc.org"
 # Anvil account #0 default private key (local test key only)
@@ -28,7 +30,19 @@ def run(cmd, cwd=None):
 
 def main():
     proj_dir = Path(__file__).resolve().parent
-    out_dir = proj_dir.parents[1] / "results" / "raw" / "E3"
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out-dir", default=str(proj_dir.parents[1] / "results" / "raw" / "E3"))
+    ap.add_argument("--fork-url", default=FORK_URL)
+    ap.add_argument("--port", type=int, default=18545)
+    ap.add_argument("--commit", default=None)
+    args = ap.parse_args()
+
+    if not ANVIL_BIN or not shutil.which("forge", path=ENV["PATH"]) or not shutil.which("cast", path=ENV["PATH"]):
+        raise RuntimeError(f"Foundry binaries (anvil/forge/cast) not found in PATH={ENV['PATH']}")
+
+    global RPC_URL
+    RPC_URL = f"http://127.0.0.1:{args.port}"
+    out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     run(["forge", "build"], cwd=str(proj_dir))
@@ -36,13 +50,14 @@ def main():
 
     anvil = subprocess.Popen(
         [
-            f"{FOUNDRY_BIN}/anvil",
+            ANVIL_BIN,
             "--fork-url",
-            FORK_URL,
+            args.fork_url,
             "--fork-block-number",
             "19000000",
             "--port",
-            "18545",
+            str(args.port),
+            "--steps-tracing",
             "--compute-units-per-second",
             "25",
             "--retries",
@@ -220,7 +235,7 @@ def main():
             md.append(f"| `{cat}` | {gv} | {gv / writes:.2f} |")
         (out_dir / "e3_opcode_breakdown.md").write_text("\n".join(md) + "\n", encoding="utf-8")
 
-        commit = (
+        commit = args.commit or (
             subprocess.check_output(["git", "-C", str(proj_dir.parents[1]), "rev-parse", "--short", "HEAD"])
             .decode("utf-8")
             .strip()

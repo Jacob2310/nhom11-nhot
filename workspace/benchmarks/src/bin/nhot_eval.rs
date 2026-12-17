@@ -1152,7 +1152,14 @@ fn run_prepare_attack(args: &[String]) {
     };
 
     // 2) Probe 1 clean MHOT attack unit for dirtyLOne, dirtyLTwo, dirtyLThree + unit sanity check
-    let tmp_dirty = PathBuf::from("/home/unean/kiet_nhot_work/tmp/dirty_probe");
+    let tmp_dirty = ckpt_root
+        .parent()
+        .unwrap_or(&ckpt_root)
+        .join("tmp")
+        .join("dirty_probe");
+    if let Some(p) = tmp_dirty.parent() {
+        fs::create_dir_all(p).unwrap();
+    }
     clone_rocksdb_checkpoint(&hot_10m_atk_dir, &tmp_dirty);
     let (dirty_l1, dirty_l2, dirty_l3, probe_b, probe_p) = {
         let db = open_rocksdb(&tmp_dirty, cache_mb);

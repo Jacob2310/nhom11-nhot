@@ -141,13 +141,14 @@ def chunk_valid(path: Path, expected_count: int) -> bool:
 
 
 def main():
+    repo_dir = Path(__file__).resolve().parents[2]
     ap = argparse.ArgumentParser()
     ap.add_argument("--start", type=int, default=13_500_000)
     ap.add_argument("--end", type=int, default=13_509_999)
     ap.add_argument("--chunk-size", type=int, default=100)
     ap.add_argument("--workers", type=int, default=12)
-    ap.add_argument("--out-dir", default="/home/unean/kiet_nhot_work/trace_e6/chunks")
-    ap.add_argument("--log-file", default="/mnt/d/UIT/BlockChain/Doan/nhom11-nhot/results/raw/E6/fetch_e6.log")
+    ap.add_argument("--out-dir", default=str(Path.home() / "exp" / "trace_e6" / "chunks"))
+    ap.add_argument("--log-file", default=str(repo_dir / "results" / "raw" / "E6" / "fetch_e6.log"))
     args = ap.parse_args()
 
     out_dir = Path(args.out_dir)
