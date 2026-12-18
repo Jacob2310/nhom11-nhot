@@ -155,3 +155,67 @@ Verified 1-to-1 on `mpt_1m` and `hot_k32_1m` (`audit-single-write`):
   - `N-HOT`: `[35.70, 62.43, 112.82] ms` -> `linDev_nhot = 0.1438` (affine `R^2 ~ 1` with ~`12 ms` flush floor)
   - `MPT`: `[1,192.84, 811.64, 943.20] ms` -> `linDev_mpt = 1.9393` (cold `20u` branch working set at `0.5x` vs `1x`)
   - Overall `linDev = 1.9393`; overall `iqrMax = 0.2279` (`cMAdv` short `20`-unit WSL2 jitter; `200`-unit IQRs are `0.00%–6.20%`).
+
+---
+
+## 10. Ubuntu Native Verification (`K5.3`, `ryzen7-h260-native`) vs WSL2 (`commit=46c578d`)
+
+> **Nguyên tắc bảo toàn**: Toàn bộ dữ liệu gốc WSL2 (`results/E1..E8/*.{jsonl,json,csv,md}`, `figures/data/cache.csv`, mục 1–9 ở trên) được giữ nguyên 100%. Kết quả đo trên Ubuntu Native được lưu tách riêng tại `results/native/` và bảng đối chiếu chi tiết tại `results/native/native_vs_wsl2.{md,json}` (`results/raw/E4/native_vs_wsl2.{md,json}`).
+
+- **Xác thực khóa cây dùng chung (`nhot_exp_data.tar`)**: `ROOT_LOCK_VERIFIED: 16/16 tree roots + 6/6 bin SHA256 exact match!` (không rebuild cây, đo trên cùng 100% cây & tập khóa với WSL2).
+- **Kiểm toán toàn vẹn**: `NATIVE_AUDIT_ALL_PASS: keys=136, commit=46c578d, machine=ryzen7-h260-native, raw_checked=3953`.
+- **Ghi nhận jitter**: Lần emit nghiêm ngặt (`<=5%`) bị vượt ngưỡng ở `L4` (`pprof 3-repeat spread = 6.41 pp > 2.0 pp`), `D5` (`cNTrace IQR/med = 0.1429 > 0.10`), `K4.10` (`cMAdv = 0.1055`, `cMTrace = 0.0562`, `cPTrace = 0.0763`), nên script tự động chạy lại với `--allow-wsl2-jitter` để xuất số đo trung thực (`iqrMax = 0.105451`).
+- **Kết luận `K5.3`**: **`nativeDev = 0.691306 (69.13%)`**, `max_metric_dev = 0.513522 (51.35%)` -> **USE NATIVE NUMBERS AS PRIMARY (`>10%` ratio deviation)**. Mọi đại lượng tất định (`b*`, `h*` và tỉ số giữa chúng) khớp **0.00%** giữa WSL2 và Ubuntu Native; thời gian commit wall-clock (`c*`) trên Ubuntu Native nhanh hơn đáng kể (`16.68%–51.35%`).
+
+### 10.1. Đối chiếu WSL2 vs Native (`Table 2` & Tỉ số chính)
+
+| Chỉ số / Tỉ số | WSL2 (`ryzen7-h260-wsl2`) | Native (`ryzen7-h260-native`) | Sai lệch tương đối |
+|---|---:|---:|---:|
+| `cPAdv / cPTrace` | `0.6872` | `1.1622` | `69.13%` |
+| `cNAdv / cNTrace` | `4.1320` | `5.1432` | `24.47%` |
+| `cMAdv / cMTrace` | `4.2757` | `4.7868` | `11.95%` |
+| `cMAdv / cNAdv` | `2.0135` | `2.0596` | `2.29%` |
+| `cPAdv / cNAdv` | `4.1888` | `4.2313` | `1.01%` |
+| `cPTrace` (`ms`) | `308.3830` | `150.0215` | `51.35%` |
+| `cPUni` (`ms`) | `3,609.8685` | `1,886.7485` | `47.73%` |
+| `cNTrace` (`ms`) | `12.2435` | `8.0120` | `34.56%` |
+| `cNUni` (`ms`) | `69.9195` | `45.9720` | `34.25%` |
+| `cMUni` (`ms`) | `143.1310` | `100.9930` | `29.44%` |
+| `cMTrace` (`ms`) | `23.8235` | `17.7305` | `25.58%` |
+| `cNAdv` (`ms`) | `50.5905` | `41.2070` | `18.55%` |
+| `cPAdv` (`ms`) | `211.9155` | `174.3605` | `17.72%` |
+| `cMAdv` (`ms`) | `101.8615` | `84.8715` | `16.68%` |
+| Tất cả `b*` và `h*` | — | Khớp tuyệt đối | `0.00%` |
+
+### 10.2. Tóm tắt số đo Ubuntu Native (`results/native/`)
+
+- **Table 2 (`k=32, 10M`)**:
+  - `MPT`: `b=(2528.72, 3349.81, 2632.98)` B/w, `h=(7.76, 9.74, 7.49)` perms/w, `c=(150.02, 1886.75, 174.36)` ms, `wa=(10.665, 2.121, 2.132)` (`Trace`, `Uniform`, `Attack`).
+  - `MHOT`: `b=(5074.23, 7253.81, 9546.57)` B/w, `h=(44.27, 60.68, 70.51)` perms/w, `c=(17.73, 100.99, 84.87)` ms, `wa=(2.585, 2.915, 2.453)`.
+  - `N-HOT`: `b=(655.69, 827.72, 1098.27)` B/w, `h=(12.17, 15.91, 18.01)` perms/w, `c=(8.01, 45.97, 41.21)` ms, `wa=(4.090, 1.935, 2.480)`.
+- **Table 4 Throughput (`K ops/s`, `Warm` / `Cold`)**:
+  - `1M`: `MPT 40.289 / 35.215`, `MHOT 86.801 / 61.341`, `D1 90.780 / 65.353`, `N-HOT 117.655 / 71.084`.
+  - `10M`: `MPT 19.722 / 4.002`, `MHOT 42.988 / 6.734`, `D1 42.563 / 6.653`, `N-HOT 45.014 / 6.648`.
+  - `Trace`: `MPT 39.393 / 12.047`, `MHOT 69.340 / 12.608`, `D1 68.575 / 12.883`, `N-HOT 78.002 / 13.156`.
+- **Table 5 Ablation (`Attack, k=32`)**:
+  - `Base (MHOT)`: `9546.57 B/w`, `70.51 perms/w`, `84.87 ms`; `+D1`: `6364.38 B/w`, `70.51 p/w`, `88.19 ms`; `+D1+D2`: `6364.38 B/w`, `18.01 p/w`, `77.18 ms`; `+D1+D2+D3`: `1098.27 B/w`, `18.01 p/w`, `41.31 ms`; `N-HOT (+D4)`: `1098.27 B/w`, `18.01 p/w`, `41.21 ms`.
+- **Fig. 5 (5-tier sweep, primary `p2` `C_slot=9,900` / `C_ram=6,369`)**:
+  - `p1` (`4950`/`3185`): `MHOT 0.9311/0.7189 (p99A=19.80us)`, `S3-FIFO 0.8700/0.7138 (19.59us)`, `N-HOT slot 0.9605/0.7189 (95.67us)`, `N-HOT ram 0.9298/0.7178 (94.41us)`.
+  - **`p2` (`9900`/`6369`, primary)**: `MHOT 0.9763/0.7213 (p99B=14.05us, p99A=19.51us)`, `S3-FIFO 0.9229/0.7163 (19.14us)`, `N-HOT slot 1.0000/0.7299 (90.14us)`, `N-HOT ram 0.9914/0.7201 (p99B=28.83us, p99A=96.33us)`.
+  - `p5` (`24749`/`15923`): `MHOT 0.9960/0.7213 (18.59us)`, `S3-FIFO 0.9695/0.7480 (18.61us)`, `N-HOT slot 1.0000/0.9995 (4.97us)`, `N-HOT ram 1.0000/0.7464 (83.54us)`.
+  - `p10` (`49498`/`31846`): `MHOT 1.0000/0.8840 (15.30us)`, `S3-FIFO 0.9962/0.7732 (18.30us)`, `N-HOT slot 1.0000/1.0000 (4.79us)`, `N-HOT ram 1.0000/1.0000 (4.78us)`.
+  - `p20` (`98997`/`63692`): `MHOT 1.0000/0.9530 (14.79us)`, `S3-FIFO 0.9987/0.8145 (17.45us)`, `N-HOT slot 1.0000/1.0000 (4.91us)`, `N-HOT ram 1.0000/1.0000 (4.87us)`.
+- **E7 (`k=16/32/64`, `L`-sweep, Misc)**:
+  - `k=16 (10M)`: MHOT `5950.11 B/w, 43.33 p/w, 72.63 ms` vs N-HOT `1140.49 B/w, 16.82 p/w, 45.98 ms`.
+  - `k=32 (10M)`: MHOT `9546.57 B/w, 70.51 p/w, 84.87 ms` vs N-HOT `1098.27 B/w, 18.01 p/w, 41.21 ms`.
+  - `k=64 (10M)`: MHOT `13748.59 B/w, 105.95 p/w, 105.18 ms` vs N-HOT `1072.66 B/w, 21.30 p/w, 37.24 ms`.
+  - `k=64 (30M)`: MHOT `15373.70 B/w, 139.39 p/w, 118.49 ms` vs N-HOT `1278.55 B/w, 25.14 p/w, 44.02 ms`.
+  - `L`-sweep: `L=2 (2499.31 B/w, 58.73 us)`, `L=4 (1708.58, 96.14 us)`, `L=8 (1098.27, 120.30 us)`, `L=16 (939.16, 195.26 us)`, `L=32 (962.60, 381.58 us)`.
+  - Misc: `proofB = 2,274.0 B`, `verifyUs = 10.2045 us`, `readRatio = 1.18095`, `memOver = 0.554312`, `maxChainSeen = 7 <= 8`, `rootMatchEpochs = 500`, `stillFull = 0.997029`.
+- **Storm (`L=8, 10 rounds`)**: `stormCommitN = 44.281 ms` vs `stormInline = 91.850 ms` (`2.07×` faster), `stormChainMax = 8 <= 9`, `stormReadP99 = 235.49 us`, `consRate = 3,541,755.1` (`295,146.3` nodes/s), `bgShare = 0.8031`.
+- **E2 (`pprof 997 Hz`)**: `csMax = 3`; `10M`: `clone 32.79%`, `lru 18.59%`, `search 0.00%`, `hash 11.35%`, `rocksdb 31.35%` (`spread = 6.41 pp`); `1M`: `clone 42.47%`, `lru 6.14%`, `search 0.00%`, `hash 13.92%`, `rocksdb 30.81%` (`spread = 7.02 pp`).
+- **E3 (`10 runs`)**: `simRate = 12.1052 M samples/s`; Anvil fork block `19M`: `gAtkMeas = 8,451.28 gas/write`.
+- **E8 Repricing**:
+  - `opcode_7750`: `surchM = 29,347.33` (`benignGasUp = 0.9094`) vs `surchN = 32,109.49` (`benignGasUpN = 0.9950`).
+  - `fork_gAtkMeas (8,451.28)`: `surchM = 32,002.90` (`benignGasUp = 0.9917`) vs `surchN = 35,015.01` (`benignGasUpN = 1.0850`).
+- **Linearity (`0.5x, 1x, 2x`)**: `MHOT [50.06, 97.99, 184.34] ms` (`linDev_mhot = 0.0594`), `N-HOT [23.09, 43.90, 81.06] ms` (`linDev_nhot = 0.0767`), `MPT [543.90, 425.45, 659.60] ms` (`linDev_mpt = 1.5568`), `linDev = 1.5568`.
