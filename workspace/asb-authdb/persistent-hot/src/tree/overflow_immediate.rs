@@ -163,7 +163,7 @@ impl<H: Hasher> HOTTree<H> {
         new_bit_value: bool,
         first_affected_index: usize,
         num_affected_entries: usize,
-        subtree_prefix: u32,
+        subtree_prefix: crate::node::PartialKey,
         leaf_id: NodeId,
     ) -> Result<()> {
         let first_bit = node

@@ -25,7 +25,7 @@ struct ProofPathEntry {
     /// Node's extraction_masks
     extraction_masks: [u64; 4],
     /// Node's sparse_partial_keys
-    sparse_partial_keys: Vec<u32>,
+    sparse_partial_keys: Vec<crate::node::PartialKey>,
     /// Node's child_leaf_counts (V3 addition)
     child_leaf_counts: Vec<u32>,
     /// Node's height

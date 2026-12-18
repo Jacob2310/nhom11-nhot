@@ -294,7 +294,8 @@ fn test_single_entry_internal_child_insert_stays_in_child_partition() {
 
     // Step 1: Insert 33 keys with bit0=0 (trigger overflow, create internal structure)
     // These keys vary in byte[1] and byte[2] to ensure multiple overflows
-    for i in 0..33u8 {
+    let count = (persistent_hot::node::MAX_FANOUT + 1) as u8;
+    for i in 0..count {
         let mut key = [0x00u8; 32];
         key[1] = i % 8;        // byte[1] variation
         key[2] = i / 8;        // byte[2] variation
@@ -346,20 +347,20 @@ fn test_single_entry_internal_child_insert_stays_in_child_partition() {
 
     // Ensure child is not full (has space for insert)
     assert!(
-        child_a_len_before < 32,
+        child_a_len_before < persistent_hot::node::MAX_FANOUT,
         "child should not be full for this test"
     );
 
     // Step 3: Insert new key (bit0=0, differs from existing keys at deeper bits)
     let mut key_new = [0x00u8; 32];
-    key_new[1] = 7;  // Use unused combination
-    key_new[2] = 5;
+    key_new[1] = 0;  // Shares byte[1]=0 subtree with existing entries inside left child!
+    key_new[2] = (count / 8) + 2;
     tree.insert(&key_new, b"new".to_vec()).unwrap();
 
     // Verify all keys can be found
     assert!(tree.lookup(&key_b).unwrap().is_some(), "key_b not found");
     assert!(tree.lookup(&key_new).unwrap().is_some(), "key_new not found");
-    for i in 0..33u8 {
+    for i in 0..count {
         let mut key = [0x00u8; 32];
         key[1] = i % 8;
         key[2] = i / 8;
@@ -435,9 +436,13 @@ fn test_same_key_update_after_commit_copies_only_parent() {
 
     tree.insert(&key, b"second".to_vec()).unwrap();
 
-    // Should only copy current parent node, not copy additional layer
+    // Should only copy/delta current parent node, not copy additional layer
+    #[cfg(feature = "d1")]
+    let pending_cnt = tree.pending_nodes.len() + tree.pending_deltas.len();
+    #[cfg(not(feature = "d1"))]
+    let pending_cnt = tree.pending_nodes.len();
     assert_eq!(
-        tree.pending_nodes.len(),
+        pending_cnt,
         1,
         "same-key update after commit should only copy the parent once"
     );

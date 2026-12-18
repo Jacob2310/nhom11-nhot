@@ -11,7 +11,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::hash::Hasher;
-use crate::node::{extract_bit, find_first_differing_bit, LeafData, NodeId};
+use crate::node::{extract_bit, find_first_differing_bit, LeafData, NodeId, PartialKey};
 
 use super::{
     compute_dense_key, compute_merkle_root_from_proof, compute_node_content_hash,
@@ -321,7 +321,7 @@ impl HOTLowerBoundProof {
         };
 
         // Routing verification: check if result.key routing matches child_index
-        let verify_routing = |masks: &[u64; 4], sparse_keys: &[u32], expected_idx: u8| -> bool {
+        let verify_routing = |masks: &[u64; 4], sparse_keys: &[PartialKey], expected_idx: u8| -> bool {
             let dense_key = compute_dense_key(&result_key, masks);
             let matched_idx = search_in_sparse_keys(dense_key, sparse_keys);
             matched_idx == expected_idx as usize
@@ -569,7 +569,7 @@ impl HOTUpperBoundProof {
         };
 
         // Routing verification closure
-        let verify_routing = |masks: &[u64; 4], sparse_keys: &[u32], expected_idx: u8| -> bool {
+        let verify_routing = |masks: &[u64; 4], sparse_keys: &[PartialKey], expected_idx: u8| -> bool {
             let dense_key = compute_dense_key(&successor_key, masks);
             let matched_idx = search_in_sparse_keys(dense_key, sparse_keys);
             matched_idx == expected_idx as usize

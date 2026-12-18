@@ -238,6 +238,7 @@ impl HOTRangeProof {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::node::PartialKey;
     use crate::proof::lower_bound::ResultLeaf;
     use crate::proof::NodeProofEntry;
 
@@ -248,7 +249,7 @@ mod tests {
     /// Create test NodeProofEntry
     fn make_test_entry(
         extraction_masks: [u64; 4],
-        sparse_partial_keys: Vec<u32>,
+        sparse_partial_keys: Vec<PartialKey>,
         child_leaf_counts: Vec<u32>,
         child_index: u8,
     ) -> NodeProofEntry {

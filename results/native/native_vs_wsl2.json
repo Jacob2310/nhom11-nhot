@@ -1,0 +1,251 @@
+{
+  "commit": "46c578d",
+  "machine": "ryzen7-h260-native",
+  "includes_e5_nhot": true,
+  "nativeDev": 0.691306,
+  "max_metric_dev": 0.513522,
+  "ratio_devs": [
+    {
+      "ratio": "cPAdv/cPTrace",
+      "wsl2": 0.687183,
+      "native": 1.162237,
+      "rel_dev": 0.691306
+    },
+    {
+      "ratio": "cNAdv/cNTrace",
+      "wsl2": 4.132029,
+      "native": 5.14316,
+      "rel_dev": 0.244706
+    },
+    {
+      "ratio": "cMAdv/cMTrace",
+      "wsl2": 4.275673,
+      "native": 4.786752,
+      "rel_dev": 0.119532
+    },
+    {
+      "ratio": "cMAdv/cNAdv",
+      "wsl2": 2.013451,
+      "native": 2.059638,
+      "rel_dev": 0.022939
+    },
+    {
+      "ratio": "cPAdv/cNAdv",
+      "wsl2": 4.18884,
+      "native": 4.231332,
+      "rel_dev": 0.010144
+    },
+    {
+      "ratio": "bPAdv/bPTrace",
+      "wsl2": 1.04123,
+      "native": 1.04123,
+      "rel_dev": 0.0
+    },
+    {
+      "ratio": "hPAdv/hPTrace",
+      "wsl2": 0.96426,
+      "native": 0.96426,
+      "rel_dev": 0.0
+    },
+    {
+      "ratio": "bMAdv/bMTrace",
+      "wsl2": 1.881384,
+      "native": 1.881384,
+      "rel_dev": 0.0
+    },
+    {
+      "ratio": "hMAdv/hMTrace",
+      "wsl2": 1.592775,
+      "native": 1.592775,
+      "rel_dev": 0.0
+    },
+    {
+      "ratio": "bNAdv/bNTrace",
+      "wsl2": 1.674982,
+      "native": 1.674982,
+      "rel_dev": 0.0
+    },
+    {
+      "ratio": "hNAdv/hNTrace",
+      "wsl2": 1.479661,
+      "native": 1.479661,
+      "rel_dev": 0.0
+    },
+    {
+      "ratio": "bMAdv/bNAdv",
+      "wsl2": 8.692408,
+      "native": 8.692408,
+      "rel_dev": 0.0
+    },
+    {
+      "ratio": "hMAdv/hNAdv",
+      "wsl2": 3.915639,
+      "native": 3.915639,
+      "rel_dev": 0.0
+    }
+  ],
+  "metric_devs": [
+    {
+      "key": "cPTrace",
+      "wsl2": 308.383,
+      "native": 150.0215,
+      "rel_dev": 0.513522
+    },
+    {
+      "key": "cPUni",
+      "wsl2": 3609.8685,
+      "native": 1886.7485,
+      "rel_dev": 0.477336
+    },
+    {
+      "key": "cNTrace",
+      "wsl2": 12.2435,
+      "native": 8.012,
+      "rel_dev": 0.345612
+    },
+    {
+      "key": "cNUni",
+      "wsl2": 69.9195,
+      "native": 45.972,
+      "rel_dev": 0.342501
+    },
+    {
+      "key": "cMUni",
+      "wsl2": 143.131,
+      "native": 100.993,
+      "rel_dev": 0.294402
+    },
+    {
+      "key": "cMTrace",
+      "wsl2": 23.8235,
+      "native": 17.7305,
+      "rel_dev": 0.255756
+    },
+    {
+      "key": "cNAdv",
+      "wsl2": 50.5905,
+      "native": 41.207,
+      "rel_dev": 0.185479
+    },
+    {
+      "key": "cPAdv",
+      "wsl2": 211.9155,
+      "native": 174.3605,
+      "rel_dev": 0.177217
+    },
+    {
+      "key": "cMAdv",
+      "wsl2": 101.8615,
+      "native": 84.8715,
+      "rel_dev": 0.166795
+    },
+    {
+      "key": "bPTrace",
+      "wsl2": 2528.715,
+      "native": 2528.715,
+      "rel_dev": 0.0
+    },
+    {
+      "key": "bPUni",
+      "wsl2": 3349.806,
+      "native": 3349.806,
+      "rel_dev": 0.0
+    },
+    {
+      "key": "bPAdv",
+      "wsl2": 2632.975,
+      "native": 2632.975,
+      "rel_dev": 0.0
+    },
+    {
+      "key": "hPTrace",
+      "wsl2": 7.7645,
+      "native": 7.7645,
+      "rel_dev": 0.0
+    },
+    {
+      "key": "hPUni",
+      "wsl2": 9.7375,
+      "native": 9.7375,
+      "rel_dev": 0.0
+    },
+    {
+      "key": "hPAdv",
+      "wsl2": 7.487,
+      "native": 7.487,
+      "rel_dev": 0.0
+    },
+    {
+      "key": "bMTrace",
+      "wsl2": 5074.227,
+      "native": 5074.227,
+      "rel_dev": 0.0
+    },
+    {
+      "key": "bMUni",
+      "wsl2": 7253.807,
+      "native": 7253.807,
+      "rel_dev": 0.0
+    },
+    {
+      "key": "bMAdv",
+      "wsl2": 9546.568,
+      "native": 9546.568,
+      "rel_dev": 0.0
+    },
+    {
+      "key": "hMTrace",
+      "wsl2": 44.2655,
+      "native": 44.2655,
+      "rel_dev": 0.0
+    },
+    {
+      "key": "hMUni",
+      "wsl2": 60.6785,
+      "native": 60.6785,
+      "rel_dev": 0.0
+    },
+    {
+      "key": "hMAdv",
+      "wsl2": 70.505,
+      "native": 70.505,
+      "rel_dev": 0.0
+    },
+    {
+      "key": "bNTrace",
+      "wsl2": 655.6875,
+      "native": 655.6875,
+      "rel_dev": 0.0
+    },
+    {
+      "key": "bNUni",
+      "wsl2": 827.7155,
+      "native": 827.7155,
+      "rel_dev": 0.0
+    },
+    {
+      "key": "bNAdv",
+      "wsl2": 1098.265,
+      "native": 1098.265,
+      "rel_dev": 0.0
+    },
+    {
+      "key": "hNTrace",
+      "wsl2": 12.169,
+      "native": 12.169,
+      "rel_dev": 0.0
+    },
+    {
+      "key": "hNUni",
+      "wsl2": 15.909,
+      "native": 15.909,
+      "rel_dev": 0.0
+    },
+    {
+      "key": "hNAdv",
+      "wsl2": 18.006,
+      "native": 18.006,
+      "rel_dev": 0.0
+    }
+  ]
+}

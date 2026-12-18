@@ -5,8 +5,14 @@
 
 mod analysis;
 mod arena;
+#[cfg(feature = "d2")]
+pub mod cmr_incr;
 mod commit;
 mod core;
+#[cfg(feature = "d1")]
+pub mod delta_arena;
+#[cfg(feature = "d3")]
+pub mod delta_store;
 mod helpers;
 mod insert;
 mod iter;
@@ -18,6 +24,8 @@ mod prove_lower_bound;
 mod prove_multi;
 mod prove_non_membership;
 mod prove_range;
+#[cfg(feature = "d4")]
+pub mod s3fifo;
 
 pub use self::arena::{PendingArena, DEFAULT_LEAF_CAPACITY, DEFAULT_NODE_CAPACITY};
 

@@ -25,6 +25,8 @@
 #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
 use std::arch::x86_64::*;
 
+use crate::node::{low_bits_entry_mask, EntryMask, PartialKey, MAX_FANOUT};
+
 // SIMD search now directly returns index (usize)
 // HOT invariant guarantees non-empty nodes always have a match, caller should ensure len > 0
 
@@ -33,52 +35,39 @@ use std::arch::x86_64::*;
 // ============================================================================
 
 /// SIMD search (AVX2 optimized version)
-///
-/// # Parameters
-/// - `sparse_keys`: sparse partial keys array (fixed 32 elements)
-/// - `dense_key`: dense partial key to search for
-/// - `used_entries_mask`: bitmask identifying valid entries (single source of truth)
-///
-/// # Returns
-/// - Matching index (last partial key match)
-///
-/// # Panics (debug)
-/// - If mask != 0 but no match found (violates HOT invariant)
 #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
 #[inline]
-pub fn simd_search(sparse_keys: &[u32; 32], dense_key: u32, used_entries_mask: u32) -> usize {
-    unsafe { simd_search_avx2(sparse_keys, dense_key, used_entries_mask) }
+pub fn simd_search(
+    sparse_keys: &[PartialKey; MAX_FANOUT],
+    dense_key: PartialKey,
+    used_entries_mask: EntryMask,
+) -> usize {
+    #[cfg(feature = "fanout64")]
+    {
+        unsafe { simd_search_avx2_u64(sparse_keys, dense_key, used_entries_mask) }
+    }
+    #[cfg(not(feature = "fanout64"))]
+    {
+        unsafe { simd_search_avx2(sparse_keys, dense_key, used_entries_mask) }
+    }
 }
 
-// NOTE: Before optimization, simd_search_avx2 always executed 4 AVX2 operations
-// After optimization, early exit based on len (inferred from mask):
-// - len <= 8:  1 AVX2 operation
-// - len <= 16: 2 AVX2 operations
-// - len <= 24: 3 AVX2 operations
-// - len <= 32: 4 AVX2 operations
-
-/// AVX2 optimized implementation (early exit version)
-///
-/// Uses `used_entries_mask` as single source of truth:
-/// - Infer len from mask for early exit decisions
-/// - Use mask directly for match filtering
-#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2", not(feature = "fanout64")))]
 #[inline]
-unsafe fn simd_search_avx2(sparse_keys: &[u32; 32], dense_key: u32, used_entries_mask: u32) -> usize {
-    // Fast path: empty node - return 0 (caller should ensure mask != 0)
+unsafe fn simd_search_avx2(
+    sparse_keys: &[u32; MAX_FANOUT],
+    dense_key: u32,
+    used_entries_mask: u32,
+) -> usize {
     if used_entries_mask == 0 {
         return 0;
     }
 
-    // Infer len from mask (for early exit decisions)
     let len = used_entries_mask.count_ones() as u8;
-
-    // Broadcast dense_key to 8 lanes
     let dense_vec = _mm256_set1_epi32(dense_key as i32);
-
     let mut match_mask: u32 = 0;
 
-    // Group 0: entries 0-7 (always processed)
+    // Group 0: entries 0-7
     {
         let sparse_vec = _mm256_loadu_si256(sparse_keys.as_ptr() as *const __m256i);
         let and_result = _mm256_and_si256(dense_vec, sparse_vec);
@@ -87,7 +76,6 @@ unsafe fn simd_search_avx2(sparse_keys: &[u32; 32], dense_key: u32, used_entries
         match_mask |= mask;
     }
 
-    // Early exit: if len <= 8, no need to process more groups
     if len <= 8 {
         match_mask &= used_entries_mask;
         debug_assert!(match_mask != 0, "HOT invariant violated: no matching entry");
@@ -103,92 +91,116 @@ unsafe fn simd_search_avx2(sparse_keys: &[u32; 32], dense_key: u32, used_entries
         match_mask |= mask << 8;
     }
 
-    // Early exit: if len <= 16
-    if len <= 16 {
+    #[cfg(feature = "fanout16")]
+    {
         match_mask &= used_entries_mask;
         debug_assert!(match_mask != 0, "HOT invariant violated: no matching entry");
         return 31 - match_mask.leading_zeros() as usize;
     }
 
-    // Group 2: entries 16-23
+    #[cfg(not(feature = "fanout16"))]
     {
-        let sparse_vec = _mm256_loadu_si256(sparse_keys.as_ptr().add(16) as *const __m256i);
-        let and_result = _mm256_and_si256(dense_vec, sparse_vec);
-        let cmp_result = _mm256_cmpeq_epi32(and_result, sparse_vec);
-        let mask = _mm256_movemask_ps(_mm256_castsi256_ps(cmp_result)) as u32;
-        match_mask |= mask << 16;
-    }
+        if len <= 16 {
+            match_mask &= used_entries_mask;
+            debug_assert!(match_mask != 0, "HOT invariant violated: no matching entry");
+            return 31 - match_mask.leading_zeros() as usize;
+        }
 
-    // Early exit: if len <= 24
-    if len <= 24 {
+        // Group 2: entries 16-23
+        {
+            let sparse_vec = _mm256_loadu_si256(sparse_keys.as_ptr().add(16) as *const __m256i);
+            let and_result = _mm256_and_si256(dense_vec, sparse_vec);
+            let cmp_result = _mm256_cmpeq_epi32(and_result, sparse_vec);
+            let mask = _mm256_movemask_ps(_mm256_castsi256_ps(cmp_result)) as u32;
+            match_mask |= mask << 16;
+        }
+
+        if len <= 24 {
+            match_mask &= used_entries_mask;
+            debug_assert!(match_mask != 0, "HOT invariant violated: no matching entry");
+            return 31 - match_mask.leading_zeros() as usize;
+        }
+
+        // Group 3: entries 24-31
+        {
+            let sparse_vec = _mm256_loadu_si256(sparse_keys.as_ptr().add(24) as *const __m256i);
+            let and_result = _mm256_and_si256(dense_vec, sparse_vec);
+            let cmp_result = _mm256_cmpeq_epi32(and_result, sparse_vec);
+            let mask = _mm256_movemask_ps(_mm256_castsi256_ps(cmp_result)) as u32;
+            match_mask |= mask << 24;
+        }
+
         match_mask &= used_entries_mask;
         debug_assert!(match_mask != 0, "HOT invariant violated: no matching entry");
-        return 31 - match_mask.leading_zeros() as usize;
+        31 - match_mask.leading_zeros() as usize
+    }
+}
+
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2", feature = "fanout64"))]
+#[inline]
+unsafe fn simd_search_avx2_u64(
+    sparse_keys: &[u64; MAX_FANOUT],
+    dense_key: u64,
+    used_entries_mask: u64,
+) -> usize {
+    if used_entries_mask == 0 {
+        return 0;
     }
 
-    // Group 3: entries 24-31
-    {
-        let sparse_vec = _mm256_loadu_si256(sparse_keys.as_ptr().add(24) as *const __m256i);
+    let len = used_entries_mask.count_ones() as usize;
+    let dense_vec = _mm256_set1_epi64x(dense_key as i64);
+    let mut match_mask: u64 = 0;
+
+    let mut g = 0usize;
+    while g * 4 < len {
+        let sparse_vec = _mm256_loadu_si256(sparse_keys.as_ptr().add(g * 4) as *const __m256i);
         let and_result = _mm256_and_si256(dense_vec, sparse_vec);
-        let cmp_result = _mm256_cmpeq_epi32(and_result, sparse_vec);
-        let mask = _mm256_movemask_ps(_mm256_castsi256_ps(cmp_result)) as u32;
-        match_mask |= mask << 24;
+        let cmp_result = _mm256_cmpeq_epi64(and_result, sparse_vec);
+        let m = _mm256_movemask_pd(_mm256_castsi256_pd(cmp_result)) as u64;
+        match_mask |= m << (g * 4);
+        g += 1;
     }
 
-    // Use used_entries_mask directly to filter match results
     match_mask &= used_entries_mask;
-
     debug_assert!(match_mask != 0, "HOT invariant violated: no matching entry");
-    // Take highest bit 1 (last match)
-    31 - match_mask.leading_zeros() as usize
+    63 - match_mask.leading_zeros() as usize
 }
 
 /// Find position where sparse_key should be inserted (maintain ascending order) - AVX2 version
-///
-/// Returns index of first element greater than sparse_key, or len if none are greater
 #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
 #[inline]
-pub fn simd_find_insert_position(sparse_keys: &[u32; 32], sparse_key: u32, len: u8) -> usize {
-    unsafe { simd_find_insert_position_avx2(sparse_keys, sparse_key, len) }
+pub fn simd_find_insert_position(
+    sparse_keys: &[PartialKey; MAX_FANOUT],
+    sparse_key: PartialKey,
+    len: u8,
+) -> usize {
+    #[cfg(feature = "fanout64")]
+    {
+        unsafe { simd_find_insert_position_avx2_u64(sparse_keys, sparse_key, len) }
+    }
+    #[cfg(not(feature = "fanout64"))]
+    {
+        unsafe { simd_find_insert_position_avx2(sparse_keys, sparse_key, len) }
+    }
 }
 
-/// AVX2 optimized implementation (early exit version)
-///
-/// Uses unsigned comparison (converted to signed comparison via XOR 0x80000000)
-///
-/// AVX2 lacks unsigned comparison instructions, but can be emulated by flipping sign bit:
-/// - After XOR 0x80000000, unsigned order becomes signed order
-/// - Example: 0x00000000 → 0x80000000 (smallest), 0xFFFFFFFF → 0x7FFFFFFF (largest)
-///
-/// Skips unnecessary vector operations based on len parameter
-#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2", not(feature = "fanout64")))]
 #[inline]
 unsafe fn simd_find_insert_position_avx2(
-    sparse_keys: &[u32; 32],
+    sparse_keys: &[u32; MAX_FANOUT],
     sparse_key: u32,
     len: u8,
 ) -> usize {
-    // Fast path: empty node
     if len == 0 {
         return 0;
     }
 
-    // Constant for converting unsigned comparison to signed comparison
     let sign_bit = _mm256_set1_epi32(0x80000000u32 as i32);
-
-    // Broadcast sparse_key and flip sign bit
     let key_vec = _mm256_xor_si256(_mm256_set1_epi32(sparse_key as i32), sign_bit);
-
-    // Build valid bit mask
-    let valid_mask: u32 = if len >= 32 {
-        u32::MAX
-    } else {
-        (1u32 << len) - 1
-    };
-
+    let valid_mask: u32 = low_bits_entry_mask(len as usize);
     let mut gt_mask: u32 = 0;
 
-    // Group 0: entries 0-7 (always processed)
+    // Group 0: entries 0-7
     {
         let sparse_vec = _mm256_loadu_si256(sparse_keys.as_ptr() as *const __m256i);
         let sparse_xor = _mm256_xor_si256(sparse_vec, sign_bit);
@@ -197,7 +209,6 @@ unsafe fn simd_find_insert_position_avx2(
         gt_mask |= mask;
     }
 
-    // Early exit check: if len <= 8
     if len <= 8 {
         gt_mask &= valid_mask;
         return if gt_mask == 0 {
@@ -216,8 +227,8 @@ unsafe fn simd_find_insert_position_avx2(
         gt_mask |= mask << 8;
     }
 
-    // Early exit: if len <= 16
-    if len <= 16 {
+    #[cfg(feature = "fanout16")]
+    {
         gt_mask &= valid_mask;
         return if gt_mask == 0 {
             len as usize
@@ -226,41 +237,84 @@ unsafe fn simd_find_insert_position_avx2(
         };
     }
 
-    // Group 2: entries 16-23
+    #[cfg(not(feature = "fanout16"))]
     {
-        let sparse_vec = _mm256_loadu_si256(sparse_keys.as_ptr().add(16) as *const __m256i);
-        let sparse_xor = _mm256_xor_si256(sparse_vec, sign_bit);
-        let cmp_result = _mm256_cmpgt_epi32(sparse_xor, key_vec);
-        let mask = _mm256_movemask_ps(_mm256_castsi256_ps(cmp_result)) as u32;
-        gt_mask |= mask << 16;
-    }
+        if len <= 16 {
+            gt_mask &= valid_mask;
+            return if gt_mask == 0 {
+                len as usize
+            } else {
+                gt_mask.trailing_zeros() as usize
+            };
+        }
 
-    // Early exit: if len <= 24
-    if len <= 24 {
+        // Group 2: entries 16-23
+        {
+            let sparse_vec = _mm256_loadu_si256(sparse_keys.as_ptr().add(16) as *const __m256i);
+            let sparse_xor = _mm256_xor_si256(sparse_vec, sign_bit);
+            let cmp_result = _mm256_cmpgt_epi32(sparse_xor, key_vec);
+            let mask = _mm256_movemask_ps(_mm256_castsi256_ps(cmp_result)) as u32;
+            gt_mask |= mask << 16;
+        }
+
+        if len <= 24 {
+            gt_mask &= valid_mask;
+            return if gt_mask == 0 {
+                len as usize
+            } else {
+                gt_mask.trailing_zeros() as usize
+            };
+        }
+
+        // Group 3: entries 24-31
+        {
+            let sparse_vec = _mm256_loadu_si256(sparse_keys.as_ptr().add(24) as *const __m256i);
+            let sparse_xor = _mm256_xor_si256(sparse_vec, sign_bit);
+            let cmp_result = _mm256_cmpgt_epi32(sparse_xor, key_vec);
+            let mask = _mm256_movemask_ps(_mm256_castsi256_ps(cmp_result)) as u32;
+            gt_mask |= mask << 24;
+        }
+
         gt_mask &= valid_mask;
-        return if gt_mask == 0 {
+        if gt_mask == 0 {
             len as usize
         } else {
             gt_mask.trailing_zeros() as usize
-        };
+        }
+    }
+}
+
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2", feature = "fanout64"))]
+#[inline]
+unsafe fn simd_find_insert_position_avx2_u64(
+    sparse_keys: &[u64; MAX_FANOUT],
+    sparse_key: u64,
+    len: u8,
+) -> usize {
+    if len == 0 {
+        return 0;
     }
 
-    // Group 3: entries 24-31
-    {
-        let sparse_vec = _mm256_loadu_si256(sparse_keys.as_ptr().add(24) as *const __m256i);
+    let len_usize = len as usize;
+    let sign_bit = _mm256_set1_epi64x(0x8000_0000_0000_0000u64 as i64);
+    let key_vec = _mm256_xor_si256(_mm256_set1_epi64x(sparse_key as i64), sign_bit);
+    let valid_mask: u64 = low_bits_entry_mask(len_usize);
+    let mut gt_mask: u64 = 0;
+
+    let mut g = 0usize;
+    while g * 4 < len_usize {
+        let sparse_vec = _mm256_loadu_si256(sparse_keys.as_ptr().add(g * 4) as *const __m256i);
         let sparse_xor = _mm256_xor_si256(sparse_vec, sign_bit);
-        let cmp_result = _mm256_cmpgt_epi32(sparse_xor, key_vec);
-        let mask = _mm256_movemask_ps(_mm256_castsi256_ps(cmp_result)) as u32;
-        gt_mask |= mask << 24;
+        let cmp_result = _mm256_cmpgt_epi64(sparse_xor, key_vec);
+        let m = _mm256_movemask_pd(_mm256_castsi256_pd(cmp_result)) as u64;
+        gt_mask |= m << (g * 4);
+        g += 1;
     }
 
-    // Keep only valid entries
     gt_mask &= valid_mask;
-
     if gt_mask == 0 {
-        len as usize
+        len_usize
     } else {
-        // Take lowest bit 1 (first position greater than sparse_key)
         gt_mask.trailing_zeros() as usize
     }
 }
@@ -272,23 +326,32 @@ unsafe fn simd_find_insert_position_avx2(
 /// SIMD search (software fallback version)
 #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
 #[inline]
-pub fn simd_search(sparse_keys: &[u32; 32], dense_key: u32, used_entries_mask: u32) -> usize {
+pub fn simd_search(
+    sparse_keys: &[PartialKey; MAX_FANOUT],
+    dense_key: PartialKey,
+    used_entries_mask: EntryMask,
+) -> usize {
     simd_search_scalar(sparse_keys, dense_key, used_entries_mask)
 }
 
 /// Find position where sparse_key should be inserted (maintain ascending order) - software fallback version
 #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
 #[inline]
-pub fn simd_find_insert_position(sparse_keys: &[u32; 32], sparse_key: u32, len: u8) -> usize {
+pub fn simd_find_insert_position(
+    sparse_keys: &[PartialKey; MAX_FANOUT],
+    sparse_key: PartialKey,
+    len: u8,
+) -> usize {
     find_insert_position_scalar(sparse_keys, sparse_key, len)
 }
 
 /// Software fallback implementation - search
-///
-/// Simple linear search, find last match
-/// Uses `used_entries_mask` as single source of truth
 #[inline]
-pub fn simd_search_scalar(sparse_keys: &[u32; 32], dense_key: u32, used_entries_mask: u32) -> usize {
+pub fn simd_search_scalar(
+    sparse_keys: &[PartialKey; MAX_FANOUT],
+    dense_key: PartialKey,
+    used_entries_mask: EntryMask,
+) -> usize {
     if used_entries_mask == 0 {
         return 0;
     }
@@ -308,11 +371,51 @@ pub fn simd_search_scalar(sparse_keys: &[u32; 32], dense_key: u32, used_entries_
 
 /// Software fallback implementation - insert position
 #[inline]
-pub fn find_insert_position_scalar(sparse_keys: &[u32; 32], sparse_key: u32, len: u8) -> usize {
+pub fn find_insert_position_scalar(
+    sparse_keys: &[PartialKey; MAX_FANOUT],
+    sparse_key: PartialKey,
+    len: u8,
+) -> usize {
     for i in 0..len as usize {
         if sparse_keys[i] > sparse_key {
             return i;
         }
     }
     len as usize
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_simd_matches_scalar_all_lengths() {
+        let mut keys = [0 as PartialKey; MAX_FANOUT];
+        for i in 0..MAX_FANOUT {
+            // Include values across full bit-width (including top bit = 1 under u32/u64)
+            keys[i] = ((i as PartialKey) << ((std::mem::size_of::<PartialKey>() * 8 - 8) as u32))
+                | ((i as PartialKey) * 3);
+        }
+        for len in 1..=MAX_FANOUT {
+            let mask = low_bits_entry_mask(len);
+            for probe_idx in 0..len {
+                let dense = keys[probe_idx] | 1;
+                assert_eq!(
+                    simd_search(&keys, dense, mask),
+                    simd_search_scalar(&keys, dense, mask),
+                    "search mismatch len={len}, probe={probe_idx}"
+                );
+                let target = keys[probe_idx].wrapping_add(1);
+                assert_eq!(
+                    simd_find_insert_position(&keys, target, len as u8),
+                    find_insert_position_scalar(&keys, target, len as u8),
+                    "insert_pos mismatch len={len}, probe={probe_idx}"
+                );
+            }
+            assert_eq!(
+                simd_find_insert_position(&keys, PartialKey::MAX, len as u8),
+                find_insert_position_scalar(&keys, PartialKey::MAX, len as u8)
+            );
+        }
+    }
 }

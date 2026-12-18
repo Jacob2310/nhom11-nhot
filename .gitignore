@@ -7,6 +7,7 @@ vendor/
 *.tar.gz
 checkpoints/
 *.rocksdb/
+exp/
 
 # Kết quả thô (chỉ commit JSONL)
 results/raw/*
@@ -21,3 +22,7 @@ __pycache__/
 .vscode/
 .idea/
 .DS_Store
+
+# Foundry build artifacts
+tools/e3_gas/cache/
+tools/e3_gas/out/

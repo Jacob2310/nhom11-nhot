@@ -43,6 +43,10 @@ impl HashedNullNode for KeccakHasher {
     ]);
 }
 
+impl HashedNullNode for crate::journaldb::CountingKeccakHasher {
+    const HASHED_NULL_NODE: H256 = <KeccakHasher as HashedNullNode>::HASHED_NULL_NODE;
+}
+
 impl HashedNullNode for Blake2sHasher {
     const HASHED_NULL_NODE: H256 = H256([
         0xfc, 0x84, 0x47, 0xd5, 0x56, 0x41, 0xbe, 0xee, 0x0c, 0x65, 0xd3, 0x85, 0xe8, 0xd8, 0x53,

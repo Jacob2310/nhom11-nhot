@@ -1,0 +1,20 @@
+{"key": "gAtkMeas", "value": 8451.04, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E3", "note": "WETH9 transferFrom on local Anvil mainnet fork block 19M"}
+{"key": "gAtkMeas", "value": 8451.16, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E3", "note": "WETH9 transferFrom on local Anvil mainnet fork block 19M"}
+{"key": "gAtkMeas", "value": 8451.16, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E3", "note": "WETH9 transferFrom on local Anvil mainnet fork block 19M"}
+{"key": "gAtkMeas", "value": 8451.28, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E3", "note": "WETH9 transferFrom on local Anvil mainnet fork block 19M"}
+{"key": "gAtkMeas", "value": 8451.28, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E3", "note": "WETH9 transferFrom on local Anvil mainnet fork block 19M"}
+{"key": "gAtkMeas", "value": 8451.28, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E3", "note": "WETH9 transferFrom on local Anvil mainnet fork block 19M"}
+{"key": "gAtkMeas", "value": 8451.28, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E3", "note": "WETH9 transferFrom on local Anvil mainnet fork block 19M"}
+{"key": "gAtkMeas", "value": 8451.28, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E3", "note": "WETH9 transferFrom on local Anvil mainnet fork block 19M"}
+{"key": "gAtkMeas", "value": 8451.28, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E3", "note": "WETH9 transferFrom on local Anvil mainnet fork block 19M"}
+{"key": "gAtkMeas", "value": 8451.28, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E3", "note": "WETH9 transferFrom on local Anvil mainnet fork block 19M"}
+{"key": "simRate", "value": 9.9821, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 1, "exp": "E3", "note": "16-thread Rust CREATE2 + keccak + trie walk"}
+{"key": "simRate", "value": 9.7995, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 2, "exp": "E3", "note": "16-thread Rust CREATE2 + keccak + trie walk"}
+{"key": "simRate", "value": 9.9769, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 3, "exp": "E3", "note": "16-thread Rust CREATE2 + keccak + trie walk"}
+{"key": "simRate", "value": 9.9946, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 4, "exp": "E3", "note": "16-thread Rust CREATE2 + keccak + trie walk"}
+{"key": "simRate", "value": 10.3674, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 5, "exp": "E3", "note": "16-thread Rust CREATE2 + keccak + trie walk"}
+{"key": "simRate", "value": 9.9959, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 6, "exp": "E3", "note": "16-thread Rust CREATE2 + keccak + trie walk"}
+{"key": "simRate", "value": 10.0776, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 7, "exp": "E3", "note": "16-thread Rust CREATE2 + keccak + trie walk"}
+{"key": "simRate", "value": 10.0645, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 8, "exp": "E3", "note": "16-thread Rust CREATE2 + keccak + trie walk"}
+{"key": "simRate", "value": 9.8625, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 9, "exp": "E3", "note": "16-thread Rust CREATE2 + keccak + trie walk"}
+{"key": "simRate", "value": 9.6814, "commit": "5048bc6", "machine": "ryzen7-h260-wsl2", "run": 10, "exp": "E3", "note": "16-thread Rust CREATE2 + keccak + trie walk"}

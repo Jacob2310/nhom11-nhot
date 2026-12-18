@@ -1,0 +1,143 @@
+{
+  "commit": "5048bc6",
+  "checkpoints": {
+    "hot_k16_10m": {
+      "scheme": "hot",
+      "hash_algo": "keccak",
+      "num_keys": 10000000,
+      "version": 1,
+      "root": "00000000000000077d4c299619b72354dc6f4d03aba5ec7b62503d151c1f991ba0891d953cfe9335"
+    },
+    "hot_k16_10m_atk": {
+      "scheme": "hot",
+      "hash_algo": "keccak",
+      "num_keys": 10007741,
+      "version": 2,
+      "root": "00000000000001078b4bd58dda5e0d66b7f1f7f7ea05633c0c9674c289dac8ecda3836c6f7aa842a"
+    },
+    "hot_k16_1m": {
+      "scheme": "hot",
+      "hash_algo": "keccak",
+      "num_keys": 1000000,
+      "version": 1,
+      "root": "0000000000000006c825e8f6f6f2c3bfc1d042fd00aa9a9a9ba955ffe4b4e74fc31403bb2e214d34"
+    },
+    "hot_k32_10m": {
+      "scheme": "hot",
+      "hash_algo": "keccak",
+      "num_keys": 10000000,
+      "version": 1,
+      "root": "0000000000000005a950be9a76f0d39b42173b7baae73437f9e322fddaca068c92bae8e0ea4216ec"
+    },
+    "hot_k32_10m_atk": {
+      "scheme": "hot",
+      "hash_algo": "keccak",
+      "num_keys": 10007741,
+      "version": 2,
+      "root": "0000000000000105dec34b4c131a3719fa476a05d72d101731def5f52ce9236225103d2d4592d3d1"
+    },
+    "hot_k32_1m": {
+      "scheme": "hot",
+      "hash_algo": "keccak",
+      "num_keys": 1000000,
+      "version": 1,
+      "root": "0000000000000005c598c0cd666c97a06630da555a5a33fe380b1f2146690cd63d95cd0d3ec9f13d"
+    },
+    "hot_k32_trace": {
+      "scheme": "hot",
+      "hash_algo": "keccak",
+      "num_keys": 1782445,
+      "version": 18,
+      "root": "0000000000001105307daf82994c88e7c48952820435320f794eef0b5551c3ef29d1af7f3231ce1d"
+    },
+    "hot_k64_10m": {
+      "scheme": "hot",
+      "hash_algo": "keccak",
+      "num_keys": 10000000,
+      "version": 1,
+      "root": "0000000000000005682f88604e5946fa07cd6bf89508b03afa0a63495eb4d6e91b813c76043ef334"
+    },
+    "hot_k64_10m_atk": {
+      "scheme": "hot",
+      "hash_algo": "keccak",
+      "num_keys": 10007741,
+      "version": 2,
+      "root": "000000000000010546bb3bc9e39d275f78f4e6b6dc53727d1ade565ac974a849563e18ee65a41228"
+    },
+    "hot_k64_1m": {
+      "scheme": "hot",
+      "hash_algo": "keccak",
+      "num_keys": 1000000,
+      "version": 1,
+      "root": "00000000000000040d67d54f25325102f74b9bc5a611027da1a46cecf08c1c787a185e10ba44cf21"
+    },
+    "hot_k64_30m": {
+      "scheme": "hot",
+      "hash_algo": "keccak",
+      "num_keys": 30000000,
+      "version": 6,
+      "root": "000000000000050576b35cb1ff16290067726779164896dcdf729349bb64cb24b9cd1b49c26a754e"
+    },
+    "hot_k64_30m_atk": {
+      "scheme": "hot",
+      "hash_algo": "keccak",
+      "num_keys": 30007741,
+      "version": 7,
+      "root": "00000000000006057b15751fbee98e5b2aaff246be77077b0e3d3687a772976f2315eafb89089c97"
+    },
+    "mpt_10m": {
+      "scheme": "mpt",
+      "hash_algo": "keccak",
+      "num_keys": 10000000,
+      "version": 100,
+      "root": "9b69419f26aa77b9e300e2743bf09f39363c1e7ede224099bdf451c40c8668dd"
+    },
+    "mpt_10m_atk": {
+      "scheme": "mpt",
+      "hash_algo": "keccak",
+      "num_keys": 10007741,
+      "version": 101,
+      "root": "c034e21feb7ef2fdfe2adeeaba05b7e1cb733218f29344eddbc9a880a4e78a20"
+    },
+    "mpt_1m": {
+      "scheme": "mpt",
+      "hash_algo": "keccak",
+      "num_keys": 1000000,
+      "version": 10,
+      "root": "dcea7d412534834ce0d1067fa2e98d98b090638a7f4e87b77ec1d6f62e6bd1a0"
+    },
+    "mpt_trace": {
+      "scheme": "mpt",
+      "hash_algo": "keccak",
+      "num_keys": 1782445,
+      "version": 18,
+      "root": "a4b8451975a8854c1ee5ec8101ef34079fd492cf725307d09a1a529cd1ee9cb4"
+    }
+  },
+  "binaries": {
+    "attack_7741_k16_10m.bin": {
+      "size": 371576,
+      "sha256": "94310ede099416ead068d3d00a158132ad7e8a22071ad26948881313e9612bab"
+    },
+    "attack_7741_k32_10m.bin": {
+      "size": 371576,
+      "sha256": "f0c197ca2da97f2e823302c80c1e81bda4297072fdd759e2e39b2348a7531ee6"
+    },
+    "attack_7741_k64_10m.bin": {
+      "size": 371576,
+      "sha256": "5f72792887efb7d83d3382a445912652622864277cb9077d4976cee1dc05bd7d"
+    },
+    "attack_7741_k64_30m.bin": {
+      "size": 371576,
+      "sha256": "b111a0f43354ee56f78c69c65666aa9b3254788fafb6f8e551c10a6b6d56b2c5"
+    },
+    "blocks_300.bin": {
+      "size": 8812532,
+      "sha256": "d4ed2baebb9566a28309423c3b01b6e89fc7557673c50a75985e78f848f89e20"
+    },
+    "units_60m.bin": {
+      "size": 258336176,
+      "sha256": "eb25d7e98358f3f652cab4111723883b6e6362ae67100e040cd2248a9a404eda"
+    }
+  }
+}

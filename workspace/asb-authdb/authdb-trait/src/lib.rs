@@ -21,6 +21,18 @@ pub trait AuthDB {
     fn get_tree_height(&self) -> Option<u32> {
         None
     }
+
+    /// Enable or disable commit cost-model instrumentation (bytes & Keccak perms).
+    fn set_cost_tracking(&mut self, _enabled: bool) {}
+
+    /// Reset commit cost-model counters.
+    fn reset_cost_counters(&mut self) {}
+
+    /// Snapshot and reset commit cost-model counters:
+    /// `(payload_bytes, keccak_perms, dirty_nodes_total, dirty_l1, dirty_l2, dirty_l3)`.
+    fn take_cost_counters(&mut self) -> Option<(u64, u64, u64, u64, u64, u64)> {
+        None
+    }
 }
 
 impl AuthDB for Arc<dyn KeyValueDB> {
@@ -57,4 +69,9 @@ impl<T: AuthDB + ?Sized> AuthDB for Box<T> {
     fn backend(&self) -> Option<&dyn KeyValueDB> { (**self).backend() }
     fn print_optimization_stats(&self) { (**self).print_optimization_stats() }
     fn get_tree_height(&self) -> Option<u32> { (**self).get_tree_height() }
+    fn set_cost_tracking(&mut self, enabled: bool) { (**self).set_cost_tracking(enabled) }
+    fn reset_cost_counters(&mut self) { (**self).reset_cost_counters() }
+    fn take_cost_counters(&mut self) -> Option<(u64, u64, u64, u64, u64, u64)> {
+        (**self).take_cost_counters()
+    }
 }

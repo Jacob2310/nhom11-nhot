@@ -156,7 +156,7 @@ fn create_node(num_children: usize) -> PersistentHOTNode {
 
     for i in 0..num_children {
         let child_id = NodeId::internal(0, &[(i as u8); 32]);
-        node.push_entry(i as u32, NodeRef::Real(child_id));
+        node.push_entry(i as persistent_hot::node::PartialKey, NodeRef::Real(child_id));
     }
     node
 }
@@ -164,7 +164,7 @@ fn create_node(num_children: usize) -> PersistentHOTNode {
 fn create_nodes(count: usize) -> Vec<PersistentHOTNode> {
     (0..count)
         .map(|i| {
-            let num_children = (i % 30) + 2; // 2-31 children
+            let num_children = (i % (persistent_hot::node::MAX_FANOUT - 2)) + 2;
             create_node(num_children)
         })
         .collect()
@@ -176,7 +176,7 @@ fn create_nodes_with_temp_children(count: usize) -> Vec<PersistentHOTNode> {
             let mut node = PersistentHOTNode::empty(2);
             node.extraction_masks = [0x8000_0000_0000_0001, 0, 0, 0];
 
-            let num_children = (i % 30) + 2;
+            let num_children = (i % (persistent_hot::node::MAX_FANOUT - 2)) + 2;
             for j in 0..num_children {
                 // Half are Temp, half are Real
                 let child_ref = if j % 2 == 0 {
@@ -185,7 +185,7 @@ fn create_nodes_with_temp_children(count: usize) -> Vec<PersistentHOTNode> {
                     let child_id = NodeId::internal(0, &[(j as u8); 32]);
                     NodeRef::Real(child_id)
                 };
-                node.push_entry(j as u32, child_ref);
+                node.push_entry(j as persistent_hot::node::PartialKey, child_ref);
             }
             node
         })

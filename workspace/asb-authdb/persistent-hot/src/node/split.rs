@@ -1,8 +1,7 @@
 //! Split operations (node splitting and Parent Pull Up)
 
 use super::core::PersistentHOTNode;
-use super::types::{BiNode, NodeRef};
-use crate::bits::{pdep32, pext32};
+use super::types::{low_bits_pk_mask, pdep_pk, pext_pk, BiNode, NodeRef, PartialKey, MAX_FANOUT};
 
 /// Representation of child nodes after Split
 ///
@@ -102,7 +101,7 @@ impl PersistentHOTNode {
         new_bit_value: bool,
         first_affected_index: usize,
         num_affected_entries: usize,
-        subtree_prefix: u32,
+        subtree_prefix: PartialKey,
         new_child: NodeRef,
         new_child_leaf_count: u32,
     ) -> (u16, SplitChild, SplitChild) {
@@ -187,7 +186,7 @@ impl PersistentHOTNode {
         new_bit_value: bool,
         first_affected_index: usize,
         num_affected_entries: usize,
-        subtree_prefix: u32,
+        subtree_prefix: PartialKey,
         new_child: NodeRef,
         new_child_leaf_count: u32,
     ) -> SplitChild {
@@ -239,26 +238,22 @@ impl PersistentHOTNode {
             first_disc_bit: PersistentHOTNode::compute_first_disc_bit(&new_masks),
             used_entries_mask: 0,
             extraction_masks: new_masks,
-            sparse_partial_keys: [0; 32],
-            children: [NodeRef::default(); 32],
-            child_leaf_count: [0; 32], // Initialize to 0, maintained by Phase 2.x later
+            sparse_partial_keys: [0; MAX_FANOUT],
+            children: [NodeRef::default(); MAX_FANOUT],
+            child_leaf_count: [0; MAX_FANOUT], // Initialize to 0, maintained by Phase 2.x later
         };
 
         // Get mask for new bit in sparse key
         let new_bit_mask = new_node.get_mask_for_bit(new_disc_bit);
 
         // Calculate PDEP deposit mask (if new bit was added)
-        let deposit_mask = if is_new_bit {
+        let deposit_mask: PartialKey = if is_new_bit {
             let compressed_span = relevant_bits.count_ones();
             let low_mask = new_bit_mask - 1;
-            let high_mask = if compressed_span > 0 {
-                ((1u32 << compressed_span) - 1) & !low_mask
-            } else {
-                0
-            };
+            let high_mask = low_bits_pk_mask(compressed_span) & !low_mask;
             (high_mask << 1) | low_mask
         } else {
-            u32::MAX
+            PartialKey::MAX
         };
 
         // Step 4: Calculate boundary of affected subtree within partition
@@ -284,9 +279,9 @@ impl PersistentHOTNode {
         // Step 5: Calculate new entry's sparse key
         // C++ L200: Use mSubtreePrefixPartialKey (shared prefix of affected subtree), not single entry's sparse key
         // This ensures new entry's sparse key doesn't contain discriminative bits within affected subtree
-        let prefix_compressed = pext32(subtree_prefix, relevant_bits);
+        let prefix_compressed = pext_pk(subtree_prefix, relevant_bits);
         let prefix_reencoded = if is_new_bit {
-            pdep32(prefix_compressed, deposit_mask)
+            pdep_pk(prefix_compressed, deposit_mask)
         } else {
             prefix_compressed
         };
@@ -323,9 +318,9 @@ impl PersistentHOTNode {
 
             // Process current entry
             let old_sparse = self.sparse_partial_keys[old_idx];
-            let compressed = pext32(old_sparse, relevant_bits);
+            let compressed = pext_pk(old_sparse, relevant_bits);
             let reencoded = if is_new_bit {
-                pdep32(compressed, deposit_mask)
+                pdep_pk(compressed, deposit_mask)
             } else {
                 compressed
             };
@@ -425,9 +420,9 @@ impl PersistentHOTNode {
             first_disc_bit: PersistentHOTNode::compute_first_disc_bit(&new_masks),
             used_entries_mask: 0,
             extraction_masks: new_masks,
-            sparse_partial_keys: [0; 32],
-            children: [NodeRef::default(); 32],
-            child_leaf_count: [0; 32],
+            sparse_partial_keys: [0; MAX_FANOUT],
+            children: [NodeRef::default(); MAX_FANOUT],
+            child_leaf_count: [0; MAX_FANOUT],
         };
 
         // Re-encode sparse keys using relevant_bits as compression mask
@@ -435,7 +430,7 @@ impl PersistentHOTNode {
         let mut total_leaf_count = 0u32;
         for (new_idx, &old_idx) in indices.iter().enumerate() {
             let old_sparse = self.sparse_partial_keys[old_idx];
-            let new_sparse = pext32(old_sparse, relevant_bits);
+            let new_sparse = pext_pk(old_sparse, relevant_bits);
             new_node.sparse_partial_keys[new_idx] = new_sparse;
             new_node.children[new_idx] = self.children[old_idx];
             new_node.child_leaf_count[new_idx] = self.child_leaf_count[old_idx];

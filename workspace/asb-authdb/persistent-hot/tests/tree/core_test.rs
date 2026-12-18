@@ -420,9 +420,12 @@ fn test_propagate_deferred_shared_path_copies_once() {
     tree.propagate_pointer_updates_deferred(stack1, NodeRef::Real(leaf1_id.clone()), 0)
         .unwrap();
 
-    // Verify: pending should have 1 node (root copied to pending)
-    assert_eq!(tree.pending_nodes.len(), 1);
+    // Verify: pending should have 1 entry (in pending_deltas under d1, or pending_nodes otherwise)
+    #[cfg(feature = "d1")]
+    let first_pending_len = tree.pending_deltas.len();
+    #[cfg(not(feature = "d1"))]
     let first_pending_len = tree.pending_nodes.len();
+    assert_eq!(first_pending_len, 1);
 
     // Simulate second insert (sharing the same root path)
     // Since root is already in pending (via real_to_temp mapping), should not be copied again
@@ -442,19 +445,37 @@ fn test_propagate_deferred_shared_path_copies_once() {
 
     // Second propagate_deferred (using existing Temp node)
     // Since root is already Temp, need to build corresponding stack
-    let pending_root_node = tree.get_pending_node(root_tid.unwrap()).unwrap().clone();
+    let first_disc = {
+        #[cfg(feature = "d1")]
+        {
+            if (root_tid.unwrap() & persistent_hot::node::DELTA_FLAG) != 0 {
+                let d_idx = (root_tid.unwrap() & !persistent_hot::node::DELTA_FLAG) as usize;
+                tree.pending_deltas.get(d_idx).unwrap().base.first_disc_bit
+            } else {
+                tree.get_pending_node(root_tid.unwrap()).unwrap().first_disc_bit
+            }
+        }
+        #[cfg(not(feature = "d1"))]
+        {
+            tree.get_pending_node(root_tid.unwrap()).unwrap().first_disc_bit
+        }
+    };
     let stack2 = vec![InsertStackEntry {
         node_ref: NodeRef::Temp(root_tid.unwrap()),
         child_index: 1, // Use different child_index
-        most_significant_bit_index: pending_root_node.first_disc_bit,
+        most_significant_bit_index: first_disc,
     }];
 
     tree.propagate_pointer_updates_deferred(stack2, NodeRef::Real(leaf2_id.clone()), 0)
         .unwrap();
 
     // Verify: pending length should not increase (root was not copied again)
+    #[cfg(feature = "d1")]
+    let after_pending_len = tree.pending_deltas.len();
+    #[cfg(not(feature = "d1"))]
+    let after_pending_len = tree.pending_nodes.len();
     assert_eq!(
-        tree.pending_nodes.len(),
+        after_pending_len,
         first_pending_len,
         "Nodes should not be duplicated when paths are shared"
     );
@@ -496,15 +517,29 @@ fn test_propagate_deferred_modifies_in_place() {
     tree.propagate_pointer_updates_deferred(stack, NodeRef::Real(leaf_new_id.clone()), 0)
         .unwrap();
 
-    // Get root node in pending
-    let root_tid = tree.real_to_temp.get(&root_id).unwrap();
-    let pending_root = tree.get_pending_node(*root_tid).unwrap();
+    // Get root node/delta in pending
+    let root_tid = *tree.real_to_temp.get(&root_id).unwrap();
+    let child_0 = {
+        #[cfg(feature = "d1")]
+        {
+            if (root_tid & persistent_hot::node::DELTA_FLAG) != 0 {
+                let d_idx = (root_tid & !persistent_hot::node::DELTA_FLAG) as usize;
+                tree.pending_deltas.get(d_idx).unwrap().child(0)
+            } else {
+                tree.get_pending_node(root_tid).unwrap().children[0]
+            }
+        }
+        #[cfg(not(feature = "d1"))]
+        {
+            tree.get_pending_node(root_tid).unwrap().children[0]
+        }
+    };
 
     // Verify: child[0] has been modified
-    assert_eq!(pending_root.children[0], NodeRef::Real(leaf_new_id));
+    assert_eq!(child_0, NodeRef::Real(leaf_new_id));
 
     // Verify: modification was done in-place (original child is different)
-    assert_ne!(pending_root.children[0], original_child_0);
+    assert_ne!(child_0, original_child_0);
 }
 
 
@@ -578,7 +613,10 @@ fn test_propagate_deferred_multilevel_shared_path() {
     tree.propagate_pointer_updates_deferred(stack, NodeRef::Real(leaf_new_id), 0)
         .unwrap();
 
-    // Verify: pending should have 2 nodes (root and child each copied once)
+    // Verify: pending should have 2 entries (root and child each recorded once)
+    #[cfg(feature = "d1")]
+    assert_eq!(tree.pending_nodes.len() + tree.pending_deltas.len(), 2);
+    #[cfg(not(feature = "d1"))]
     assert_eq!(tree.pending_nodes.len(), 2);
 
     // Verify: real_to_temp should have 2 mappings
@@ -597,17 +635,34 @@ fn test_propagate_deferred_multilevel_shared_path() {
 
     // Only update root level (child_index=1)
     let root_tid = *tree.real_to_temp.get(&root_node_id).unwrap();
-    let pending_root = tree.get_pending_node(root_tid).unwrap().clone();
+    let root_first_disc = {
+        #[cfg(feature = "d1")]
+        {
+            if (root_tid & persistent_hot::node::DELTA_FLAG) != 0 {
+                let d_idx = (root_tid & !persistent_hot::node::DELTA_FLAG) as usize;
+                tree.pending_deltas.get(d_idx).unwrap().base.first_disc_bit
+            } else {
+                tree.get_pending_node(root_tid).unwrap().first_disc_bit
+            }
+        }
+        #[cfg(not(feature = "d1"))]
+        {
+            tree.get_pending_node(root_tid).unwrap().first_disc_bit
+        }
+    };
     let stack2 = vec![InsertStackEntry {
         node_ref: NodeRef::Temp(root_tid),
         child_index: 1,
-        most_significant_bit_index: pending_root.first_disc_bit,
+        most_significant_bit_index: root_first_disc,
     }];
 
     tree.propagate_pointer_updates_deferred(stack2, NodeRef::Real(leaf_new2_id), 0)
         .unwrap();
 
     // Verify: pending length unchanged (shared path, no additional copies)
+    #[cfg(feature = "d1")]
+    assert_eq!(tree.pending_nodes.len() + tree.pending_deltas.len(), 2, "Shared path should not cause additional copies");
+    #[cfg(not(feature = "d1"))]
     assert_eq!(tree.pending_nodes.len(), 2, "Shared path should not cause additional copies");
 }
 

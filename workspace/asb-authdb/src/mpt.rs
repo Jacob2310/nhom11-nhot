@@ -8,7 +8,10 @@ use patricia_trie_ethereum::RlpNodeCodec;
 use primitive_types::H256;
 use trie_db::{NodeCodec, Trie, TrieMut};
 
-use parity_journaldb::{Algorithm, DBHasher, JournalDB};
+use parity_journaldb::{
+    reset_mpt_metrics, set_mpt_metrics_enabled, snapshot_mpt_metrics, Algorithm, DBHasher,
+    JournalDB,
+};
 use parity_scale_codec::KeyedVec;
 
 use asb_options::Options;
@@ -27,6 +30,7 @@ pub struct MptDB {
     epoch: usize,
     print_root_period: Option<usize>,
     journal_epoch: usize,
+    cost_tracking: bool,
 }
 
 fn epoch_hash(epoch: usize) -> H256 {
@@ -56,6 +60,7 @@ pub(crate) fn new(backend: Arc<dyn KeyValueDB>, opts: &Options) -> MptDB {
         epoch: 0,
         print_root_period,
         journal_epoch,
+        cost_tracking: false,
     }
 }
 
@@ -73,11 +78,19 @@ impl AuthDB for MptDB {
 
     // This logic is in function `commit` in `ethcore/src/state/run` of OpenEthereum
     fn set(&mut self, key: Vec<u8>, value: Vec<u8>) {
-        let mut db = self.db.borrow_mut();
-        let hash_db = db.as_hash_db_mut();
+        if self.cost_tracking {
+            set_mpt_metrics_enabled(true);
+        }
+        {
+            let mut db = self.db.borrow_mut();
+            let hash_db = db.as_hash_db_mut();
 
-        let mut trie = TrieDBMut::from_existing(hash_db, &mut self.root).unwrap();
-        trie.insert(key.as_slice(), value.as_slice()).unwrap();
+            let mut trie = TrieDBMut::from_existing(hash_db, &mut self.root).unwrap();
+            trie.insert(key.as_slice(), value.as_slice()).unwrap();
+        }
+        if self.cost_tracking {
+            set_mpt_metrics_enabled(false);
+        }
     }
 
     // This logic is in function `commit` in `ethcore/src/state/run` of OpenEthereum
@@ -191,6 +204,21 @@ impl AuthDB for MptDB {
 
         // Tree height = max depth + 1
         Some(max_depth + 1)
+    }
+
+    fn set_cost_tracking(&mut self, enabled: bool) {
+        self.cost_tracking = enabled;
+        set_mpt_metrics_enabled(false);
+    }
+
+    fn reset_cost_counters(&mut self) {
+        reset_mpt_metrics();
+    }
+
+    fn take_cost_counters(&mut self) -> Option<(u64, u64, u64, u64, u64, u64)> {
+        let (bytes, perms) = snapshot_mpt_metrics();
+        reset_mpt_metrics();
+        Some((bytes, perms, 0, 0, 0, 0))
     }
 }
 

@@ -1,0 +1,5 @@
+g_atk_source,scheme,cAdv_ms,cTrace_ms,g_atk,traceWrites,surch_key,surch_gas,benign_up_key,benignGasUp_ratio,commit
+opcode_7750,MHOT,84.8715,17.7305,7750.00,1859.22,surchM,29347.33,benignGasUp,0.909386,46c578d
+opcode_7750,N-HOT,41.2070,8.0120,7750.00,1859.22,surchN,32109.49,benignGasUpN,0.994977,46c578d
+fork_gAtkMeas,MHOT,84.8715,17.7305,8451.28,1859.22,surchM,32002.90,benignGasUp,0.991674,46c578d
+fork_gAtkMeas,N-HOT,41.2070,8.0120,8451.28,1859.22,surchN,35015.01,benignGasUpN,1.085010,46c578d

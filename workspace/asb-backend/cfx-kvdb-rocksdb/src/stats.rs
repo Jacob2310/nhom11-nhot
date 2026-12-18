@@ -377,6 +377,17 @@ impl StorageLayerStats {
         }
     }
 
+    /// Calculate storage-layer write amplification including WAL bytes.
+    /// Formula: (WalFileBytes + FlushWriteBytes + CompactWriteBytes) / BytesWritten
+    pub fn write_amplification_with_wal(&self) -> f64 {
+        if self.bytes_written == 0 {
+            0.0
+        } else {
+            (self.wal_file_bytes + self.flush_write_bytes + self.compact_write_bytes) as f64
+                / self.bytes_written as f64
+        }
+    }
+
     /// Accumulate stats from another instance
     pub fn accumulate(&mut self, other: &StorageLayerStats) {
         self.bytes_written += other.bytes_written;

@@ -6,4 +6,4 @@ rustflags = ["-C", "target-feature=+avx2,+bmi2"]
 # C++ compilation flags - Fix compatibility issues between GCC 13 and older RocksDB/Titan
 [env]
 CXXFLAGS = "-include cstdint -Wno-error=array-bounds"
-CFLAGS = "-Wno-error=array-bounds"
+CFLAGS = "-std=gnu11 -Wno-error=array-bounds"
